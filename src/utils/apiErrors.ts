@@ -7,6 +7,10 @@ export interface ApiErrorItem {
 }
 
 interface AxiosErrorLike {
+  config?: {
+    url?: string;
+    baseURL?: string;
+  };
   response?: {
     status?: number;
     data?: {
@@ -95,8 +99,20 @@ export function parseServicePointError(
   return null;
 }
 
+/** Room client paths only — do not suppress shared names (e.g. insufficient_permissions) app-wide. */
+function isServicePointRequestUrl(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const cfg = (error as AxiosErrorLike).config;
+  const raw = `${cfg?.baseURL ?? ''}${cfg?.url ?? ''}`;
+  const path = raw.replace(/^https?:\/\/[^/]+/i, '');
+  return (
+    /\/v1\/journey\/service-point(?:\/|$|\?)/.test(path) ||
+    /\/v1\/journey\/point\/[^/]+\/service-points(?:\/|$|\?)/.test(path)
+  );
+}
+
 export function shouldSkipServicePointErrorReport(error: unknown): boolean {
-  return parseServicePointError(error) !== null;
+  return isServicePointRequestUrl(error) && parseServicePointError(error) !== null;
 }
 
 export function getApiErrorMessage(error: unknown): string {

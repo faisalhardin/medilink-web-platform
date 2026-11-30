@@ -6,11 +6,15 @@ import {
 } from './apiErrors';
 import type { ServicePointErrorName } from '@models/servicePoint';
 
+const ROOM_LIST_URL = '/v1/journey/service-point';
+const STAFF_URL = '/v1/staff';
+
 function commonerrBody(
   error_name: string,
-  extras?: { error_description?: string; count?: number }
+  extras?: { error_description?: string; count?: number; url?: string }
 ) {
   return {
+    config: { url: extras?.url ?? ROOM_LIST_URL },
     response: {
       status: 409,
       data: {
@@ -29,7 +33,7 @@ function commonerrBody(
 describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
   const knownNames = [...SERVICE_POINT_ERROR_NAMES] as ServicePointErrorName[];
 
-  it.each(knownNames)('parses known name %s and skips toast', (name) => {
+  it.each(knownNames)('parses known name %s and skips toast on Room URL', (name) => {
     const error = commonerrBody(name);
     expect(parseServicePointError(error)).toEqual({ name });
     expect(shouldSkipServicePointErrorReport(error)).toBe(true);
@@ -50,6 +54,34 @@ describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
     expect(shouldSkipServicePointErrorReport(error)).toBe(true);
   });
 
+  it('does not skip toast for staff-route insufficient_permissions', () => {
+    const error = commonerrBody('insufficient_permissions', {
+      url: STAFF_URL,
+    });
+    expect(parseServicePointError(error)).toEqual({ name: 'insufficient_permissions' });
+    expect(shouldSkipServicePointErrorReport(error)).toBe(false);
+  });
+
+  it('does not skip toast when URL is missing', () => {
+    const error = {
+      response: {
+        status: 403,
+        data: {
+          error_messages: [{ error_name: 'name_taken', error_description: 'taken' }],
+        },
+      },
+    };
+    expect(parseServicePointError(error)).toEqual({ name: 'name_taken' });
+    expect(shouldSkipServicePointErrorReport(error)).toBe(false);
+  });
+
+  it('skips toast for column service-points URL', () => {
+    const error = commonerrBody('room_required', {
+      url: '/v1/journey/point/abc123/service-points',
+    });
+    expect(shouldSkipServicePointErrorReport(error)).toBe(true);
+  });
+
   it('returns null for unknown error_name', () => {
     const error = commonerrBody('totally_unknown');
     expect(parseServicePointError(error)).toBeNull();
@@ -58,6 +90,7 @@ describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
 
   it('returns null when error_messages is empty', () => {
     const error = {
+      config: { url: ROOM_LIST_URL },
       response: { status: 409, data: { error_messages: [] } },
     };
     expect(parseServicePointError(error)).toBeNull();
@@ -66,6 +99,7 @@ describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
 
   it('returns null when error_messages is missing', () => {
     const error = {
+      config: { url: ROOM_LIST_URL },
       response: { status: 409, data: {} },
     };
     expect(parseServicePointError(error)).toBeNull();
