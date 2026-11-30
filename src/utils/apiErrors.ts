@@ -49,9 +49,10 @@ export const SERVICE_POINT_ERROR_NAMES = new Set<ServicePointErrorName>([
 ]);
 
 function resolveItemMessage(item: ApiErrorItem): string {
-  const servicePointFriendly = SERVICE_POINT_ERROR_MESSAGES[item.error_name];
-  if (servicePointFriendly) return servicePointFriendly;
-  const friendly = STAFF_ERROR_MESSAGES[item.error_name];
+  // Staff first so shared names (insufficient_permissions) keep existing staff copy.
+  const friendly =
+    STAFF_ERROR_MESSAGES[item.error_name] ??
+    SERVICE_POINT_ERROR_MESSAGES[item.error_name];
   if (friendly) return friendly;
   return item.error_description || item.error_name || 'Something went wrong.';
 }
