@@ -1,9 +1,16 @@
+import type { ServicePointErrorName } from '@models/servicePoint';
+
 export interface ApiErrorItem {
   error_name: string;
   error_description: string;
+  count?: number;
 }
 
 interface AxiosErrorLike {
+  config?: {
+    url?: string;
+    baseURL?: string;
+  };
   response?: {
     status?: number;
     data?: {
@@ -23,8 +30,30 @@ const STAFF_ERROR_MESSAGES: Record<string, string> = {
   'api call is unauthorized': 'Unauthorized. Please log in again.',
 };
 
+const SERVICE_POINT_ERROR_MESSAGES: Record<string, string> = {
+  name_required: 'Room name is required.',
+  name_taken: 'A room with this name already exists.',
+  clearing: 'This room is being cleared. Try again shortly.',
+  room_has_open_visits: 'This room still has open visits.',
+  cross_board: 'Room and column must belong to the same board.',
+  room_required: 'A room is required.',
+  room_not_in_column: 'This room is not assigned to the column.',
+};
+
+export const SERVICE_POINT_ERROR_NAMES = new Set<ServicePointErrorName>([
+  'name_required',
+  'name_taken',
+  'clearing',
+  'room_has_open_visits',
+  'cross_board',
+  'room_required',
+  'room_not_in_column',
+]);
+
 function resolveItemMessage(item: ApiErrorItem): string {
-  const friendly = STAFF_ERROR_MESSAGES[item.error_name];
+  const friendly =
+    STAFF_ERROR_MESSAGES[item.error_name] ??
+    SERVICE_POINT_ERROR_MESSAGES[item.error_name];
   if (friendly) return friendly;
   return item.error_description || item.error_name || 'Something went wrong.';
 }
@@ -48,6 +77,39 @@ export function getApiErrorItems(error: unknown): ApiErrorItem[] {
   }
 
   return [];
+}
+
+export function parseServicePointError(
+  error: unknown
+): { name: ServicePointErrorName; count?: number } | null {
+  const items = getApiErrorItems(error);
+  for (const item of items) {
+    if (!SERVICE_POINT_ERROR_NAMES.has(item.error_name as ServicePointErrorName)) {
+      continue;
+    }
+    const name = item.error_name as ServicePointErrorName;
+    if (typeof item.count === 'number') {
+      return { name, count: item.count };
+    }
+    return { name };
+  }
+  return null;
+}
+
+/** Room client paths only — do not suppress shared names (e.g. insufficient_permissions) app-wide. */
+function isServicePointRequestUrl(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const cfg = (error as AxiosErrorLike).config;
+  const raw = `${cfg?.baseURL ?? ''}${cfg?.url ?? ''}`;
+  const path = raw.replace(/^https?:\/\/[^/]+/i, '');
+  return (
+    /\/v1\/journey\/service-point(?:\/|$|\?)/.test(path) ||
+    /\/v1\/journey\/point\/[^/]+\/service-points(?:\/|$|\?)/.test(path)
+  );
+}
+
+export function shouldSkipServicePointErrorReport(error: unknown): boolean {
+  return isServicePointRequestUrl(error) && parseServicePointError(error) !== null;
 }
 
 export function getApiErrorMessage(error: unknown): string {

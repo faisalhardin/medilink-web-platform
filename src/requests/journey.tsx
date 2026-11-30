@@ -63,21 +63,6 @@ export async function UpdateJourneyPoint(params:JourneyPoint): Promise<JourneyPo
     }
   }
   
-  export async function UpdateServicePoint(params:JourneyPoint): Promise<JourneyPoint> {
-    try {
-      const response = await authedClient.patch(
-        `${JOURNEY_URL_PATH}/point/${params.id}`, 
-          params,
-          {
-              withCredentials: true,     
-          }
-      );
-      return await response.data.data.journey_points;
-    } catch (error) {
-      throw error;
-    }
-  }
-
 export async function GetJourneyBoards(): Promise<JourneyBoard[]> {
   try {
     const response = await authedClient.get(
