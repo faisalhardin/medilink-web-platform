@@ -2,6 +2,7 @@ import axios from 'axios';
 import { setupAxiosTokenExpirationInterceptor } from './tokenExpiration';
 import { JWT_TOKEN_KEY } from "constants/constants";
 import { showApiErrorReport } from './apiErrorReport';
+import { shouldSkipServicePointErrorReport } from './apiErrors';
 
 // Create axios instance
 export const authedClient = axios.create({
@@ -53,7 +54,9 @@ authedClient.interceptors.response.use(
 
         // Show backend messages for client errors (except 401 — auth refresh handles it)
         if (status && status >= 400 && status < 500 && status !== 401) {
-            showApiErrorReport(error);
+            if (!shouldSkipServicePointErrorReport(error)) {
+                showApiErrorReport(error);
+            }
         }
         
         return Promise.reject(error);

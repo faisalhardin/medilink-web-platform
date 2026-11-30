@@ -27,9 +27,14 @@ export const PERMISSIONS = {
     finalize: 'compensation.finalize',
     manage: 'compensation.manage',
   },
+
+  servicePoint: {
+    manage: 'service_point.manage',
+  },
 } as const;
 
 export type PermissionCode =
   | (typeof PERMISSIONS.staff)[keyof typeof PERMISSIONS.staff]
   | (typeof PERMISSIONS.product)[keyof typeof PERMISSIONS.product]
-  | (typeof PERMISSIONS.compensation)[keyof typeof PERMISSIONS.compensation];
+  | (typeof PERMISSIONS.compensation)[keyof typeof PERMISSIONS.compensation]
+  | (typeof PERMISSIONS.servicePoint)[keyof typeof PERMISSIONS.servicePoint];

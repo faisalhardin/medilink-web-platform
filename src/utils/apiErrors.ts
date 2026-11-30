@@ -1,6 +1,9 @@
+import type { ServicePointErrorName } from '@models/servicePoint';
+
 export interface ApiErrorItem {
   error_name: string;
   error_description: string;
+  count?: number;
 }
 
 interface AxiosErrorLike {
@@ -23,7 +26,31 @@ const STAFF_ERROR_MESSAGES: Record<string, string> = {
   'api call is unauthorized': 'Unauthorized. Please log in again.',
 };
 
+const SERVICE_POINT_ERROR_MESSAGES: Record<string, string> = {
+  name_required: 'Room name is required.',
+  name_taken: 'A room with this name already exists.',
+  clearing: 'This room is being cleared. Try again shortly.',
+  room_has_open_visits: 'This room still has open visits.',
+  cross_board: 'Room and column must belong to the same board.',
+  room_required: 'A room is required.',
+  room_not_in_column: 'This room is not assigned to the column.',
+  insufficient_permissions: "You don't have access.",
+};
+
+export const SERVICE_POINT_ERROR_NAMES = new Set<ServicePointErrorName>([
+  'name_required',
+  'name_taken',
+  'clearing',
+  'room_has_open_visits',
+  'cross_board',
+  'room_required',
+  'room_not_in_column',
+  'insufficient_permissions',
+]);
+
 function resolveItemMessage(item: ApiErrorItem): string {
+  const servicePointFriendly = SERVICE_POINT_ERROR_MESSAGES[item.error_name];
+  if (servicePointFriendly) return servicePointFriendly;
   const friendly = STAFF_ERROR_MESSAGES[item.error_name];
   if (friendly) return friendly;
   return item.error_description || item.error_name || 'Something went wrong.';
@@ -48,6 +75,27 @@ export function getApiErrorItems(error: unknown): ApiErrorItem[] {
   }
 
   return [];
+}
+
+export function parseServicePointError(
+  error: unknown
+): { name: ServicePointErrorName; count?: number } | null {
+  const items = getApiErrorItems(error);
+  for (const item of items) {
+    if (!SERVICE_POINT_ERROR_NAMES.has(item.error_name as ServicePointErrorName)) {
+      continue;
+    }
+    const name = item.error_name as ServicePointErrorName;
+    if (typeof item.count === 'number') {
+      return { name, count: item.count };
+    }
+    return { name };
+  }
+  return null;
+}
+
+export function shouldSkipServicePointErrorReport(error: unknown): boolean {
+  return parseServicePointError(error) !== null;
 }
 
 export function getApiErrorMessage(error: unknown): string {
