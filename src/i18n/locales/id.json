@@ -345,7 +345,8 @@
     "selectJourneyPoint": "Pilih titik perjalanan",
     "loadingPoints": "Memuat…",
     "moveSuccess": "Kunjungan dipindahkan",
-    "moveFailed": "Gagal memindahkan kunjungan"
+    "moveFailed": "Gagal memindahkan kunjungan",
+    "linkRooms": "Tautkan ruangan"
   },
   "filter": {
     "timeRange": "Rentang Waktu",
@@ -732,5 +733,18 @@
       "partial": "Sebagian",
       "complete": "Lengkap"
     }
+  },
+  "accessLost": {
+    "title": "Akses hilang",
+    "message": "Anda tidak lagi memiliki izin untuk tindakan ini. Minta administrator jika Anda membutuhkan akses lagi."
+  },
+  "rooms": {
+    "tab": "Ruangan",
+    "notFound": "Ruangan tidak ditemukan",
+    "empty": "Belum ada ruangan.",
+    "archived": "Diarsipkan",
+    "loadFailed": "Gagal memuat ruangan.",
+    "accessLostTitle": "Akses hilang",
+    "accessLostMessage": "Anda tidak lagi memiliki izin untuk mengelola ruangan. Minta administrator jika Anda membutuhkan akses lagi."
   }
 }
