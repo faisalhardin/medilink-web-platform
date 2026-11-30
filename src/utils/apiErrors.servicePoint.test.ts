@@ -58,7 +58,15 @@ describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
     const error = commonerrBody('insufficient_permissions', {
       url: STAFF_URL,
     });
-    expect(parseServicePointError(error)).toEqual({ name: 'insufficient_permissions' });
+    expect(parseServicePointError(error)).toBeNull();
+    expect(shouldSkipServicePointErrorReport(error)).toBe(false);
+  });
+
+  it('does not skip toast for Room-route insufficient_permissions', () => {
+    const error = commonerrBody('insufficient_permissions', {
+      url: ROOM_LIST_URL,
+    });
+    expect(parseServicePointError(error)).toBeNull();
     expect(shouldSkipServicePointErrorReport(error)).toBe(false);
   });
 

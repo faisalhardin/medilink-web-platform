@@ -38,7 +38,6 @@ const SERVICE_POINT_ERROR_MESSAGES: Record<string, string> = {
   cross_board: 'Room and column must belong to the same board.',
   room_required: 'A room is required.',
   room_not_in_column: 'This room is not assigned to the column.',
-  insufficient_permissions: "You don't have access.",
 };
 
 export const SERVICE_POINT_ERROR_NAMES = new Set<ServicePointErrorName>([
@@ -49,11 +48,9 @@ export const SERVICE_POINT_ERROR_NAMES = new Set<ServicePointErrorName>([
   'cross_board',
   'room_required',
   'room_not_in_column',
-  'insufficient_permissions',
 ]);
 
 function resolveItemMessage(item: ApiErrorItem): string {
-  // Staff first so shared names (insufficient_permissions) keep existing staff copy.
   const friendly =
     STAFF_ERROR_MESSAGES[item.error_name] ??
     SERVICE_POINT_ERROR_MESSAGES[item.error_name];

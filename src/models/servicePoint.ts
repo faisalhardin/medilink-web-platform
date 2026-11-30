@@ -27,8 +27,7 @@ export type ServicePointErrorName =
   | 'room_has_open_visits'
   | 'cross_board'
   | 'room_required'
-  | 'room_not_in_column'
-  | 'insufficient_permissions';
+  | 'room_not_in_column';
 
 export type RoomJourneyPoints = { journey_point_ids: string[] };
 export type ColumnServicePoints = { service_point_ids: number[] };
