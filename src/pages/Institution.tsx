@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import InstitutionProfileComponent from '@components/Institution';
 import ProductOrderStatistics from '@components/ProductOrderStatistics';
@@ -15,7 +15,23 @@ const Institution = () => {
   const user = getStorageUser();
   const canViewStatistics = hasPermission(user, PERMISSIONS.product.statistics);
   const showRoomsManage = canManageRooms(user);
-  const [activeTab, setActiveTab] = useState<InstitutionTab>('profile');
+  // Tab lives in the URL (?tab=rooms) so a reload keeps the active tab and
+  // SATUSEHAT can add its own tab later without new state.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: InstitutionTab =
+    showRoomsManage && searchParams.get('tab') === 'rooms' ? 'rooms' : 'profile';
+
+  const selectTab = (tab: InstitutionTab) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (tab === 'rooms') next.set('tab', 'rooms');
+        else next.delete('tab');
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   return (
     <div className="w-full">
@@ -30,12 +46,12 @@ const Institution = () => {
           <FolderTab
             label={t('institution.institutionProfile')}
             isActive={activeTab === 'profile'}
-            onClick={() => setActiveTab('profile')}
+            onClick={() => selectTab('profile')}
           />
           <FolderTab
             label={t('rooms.tab')}
             isActive={activeTab === 'rooms'}
-            onClick={() => setActiveTab('rooms')}
+            onClick={() => selectTab('rooms')}
           />
         </div>
       )}
