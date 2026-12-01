@@ -39,6 +39,14 @@ describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
     expect(shouldSkipServicePointErrorReport(error)).toBe(true);
   });
 
+  // FE-3 acceptance #6: a 409 `clearing` on create/rename parses to an inline
+  // field error (name only). Backend cannot return it until SH-2; this pins the parse.
+  it('parses a 409 clearing on a create/rename response to { name: "clearing" }', () => {
+    const error = commonerrBody('clearing', { url: '/v1/journey/service-point/42' });
+    expect(parseServicePointError(error)).toEqual({ name: 'clearing' });
+    expect(shouldSkipServicePointErrorReport(error)).toBe(true);
+  });
+
   it('includes count when room_has_open_visits has count: 3', () => {
     const error = commonerrBody('room_has_open_visits', { count: 3 });
     expect(parseServicePointError(error)).toEqual({

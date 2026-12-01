@@ -23,6 +23,32 @@ export function classifyManageHttpError(error: unknown): RoomManageErrorKind {
   return 'other';
 }
 
+/** Trim + case-fold a room name for comparison. */
+export function normalizeRoomName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * Client-side duplicate guard for create/rename.
+ * Matches only ACTIVE rooms (archived names are reusable) and ignores `excludeId`
+ * so a room's own current name is never a duplicate of itself. Empty/whitespace
+ * is not a duplicate — that is `name_required`, handled separately.
+ */
+export function isDuplicateRoomName(
+  name: string,
+  rooms: ServicePoint[],
+  excludeId?: number
+): boolean {
+  const normalized = normalizeRoomName(name);
+  if (normalized === '') return false;
+  return rooms.some(
+    (room) =>
+      !room.archived &&
+      room.id !== excludeId &&
+      normalizeRoomName(room.name) === normalized
+  );
+}
+
 /** `?room=` deep-link. Non-positive / non-integer values are ignored. */
 export function parseRoomQuery(value: string | null): number | null {
   if (value == null || value.trim() === '') return null;

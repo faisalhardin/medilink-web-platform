@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyManageHttpError,
+  isDuplicateRoomName,
   parseRoomQuery,
   reduceRoomManageView,
   type RoomManageView,
 } from './roomManageView';
 import type { ServicePoint } from '@models/servicePoint';
 
-const room = (id: number): ServicePoint => ({
+const room = (id: number, overrides: Partial<ServicePoint> = {}): ServicePoint => ({
   id,
   name: `Room ${id}`,
   board_id: 1,
@@ -15,6 +16,39 @@ const room = (id: number): ServicePoint => ({
   archived: false,
   journey_point_ids: [],
   location: null,
+  ...overrides,
+});
+
+describe('isDuplicateRoomName', () => {
+  const rooms = [
+    room(1, { name: 'Poli Umum' }),
+    room(2, { name: 'Dental' }),
+    room(3, { name: 'Old Room', archived: true }),
+  ];
+
+  it('matches ignoring case', () => {
+    expect(isDuplicateRoomName('poli umum', rooms)).toBe(true);
+    expect(isDuplicateRoomName('POLI UMUM', rooms)).toBe(true);
+  });
+
+  it('matches ignoring surrounding whitespace', () => {
+    expect(isDuplicateRoomName('  Dental  ', rooms)).toBe(true);
+  });
+
+  it('does not match an archived room name (archived names are reusable)', () => {
+    expect(isDuplicateRoomName('Old Room', rooms)).toBe(false);
+  });
+
+  it('does not treat a room\'s own name as a duplicate', () => {
+    expect(isDuplicateRoomName('Poli Umum', rooms, 1)).toBe(false);
+    // but still catches a different active room
+    expect(isDuplicateRoomName('Dental', rooms, 1)).toBe(true);
+  });
+
+  it('treats empty/whitespace as not-a-duplicate', () => {
+    expect(isDuplicateRoomName('', rooms)).toBe(false);
+    expect(isDuplicateRoomName('   ', rooms)).toBe(false);
+  });
 });
 
 describe('classifyManageHttpError', () => {
