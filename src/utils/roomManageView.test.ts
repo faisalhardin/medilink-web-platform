@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildColumnNameMap,
   buildRenameBody,
   classifyManageHttpError,
   isDuplicateRoomName,
+  linkedColumnChips,
   parseRoomQuery,
   reduceRoomManageView,
+  resolveInstitutionTab,
   type RoomManageView,
 } from './roomManageView';
 import type { ServicePoint } from '@models/servicePoint';
@@ -18,6 +21,50 @@ const room = (id: number, overrides: Partial<ServicePoint> = {}): ServicePoint =
   journey_point_ids: [],
   location: null,
   ...overrides,
+});
+
+describe('linkedColumnChips', () => {
+  const nameById = buildColumnNameMap([
+    { id: 'aB3x9', name: 'Pemeriksaan', position: 1, board_id: 1 },
+    { id: 'Zq7Lm', name: 'Kasir', position: 2, board_id: 1 },
+  ]);
+
+  it('maps short_ids to column names in the room order', () => {
+    expect(linkedColumnChips(['Zq7Lm', 'aB3x9'], nameById)).toEqual([
+      { id: 'Zq7Lm', name: 'Kasir' },
+      { id: 'aB3x9', name: 'Pemeriksaan' },
+    ]);
+  });
+
+  it('leaves out ids with no known column, never showing a raw short_id', () => {
+    expect(linkedColumnChips(['aB3x9', 'unknown1'], nameById)).toEqual([
+      { id: 'aB3x9', name: 'Pemeriksaan' },
+    ]);
+    expect(linkedColumnChips(['aB3x9'], new Map())).toEqual([]);
+  });
+});
+
+describe('resolveInstitutionTab', () => {
+  const params = (query: string) => new URLSearchParams(query);
+
+  it('opens Rooms for ?tab=rooms', () => {
+    expect(resolveInstitutionTab(params('tab=rooms'), true)).toBe('rooms');
+  });
+
+  it('opens Rooms for a ?room= deep-link without ?tab', () => {
+    // Unknown id: the tab still opens, so RoomsManageTab can show "Room not found".
+    expect(resolveInstitutionTab(params('room=999'), true)).toBe('rooms');
+  });
+
+  it('stays on Profile with no tab params', () => {
+    expect(resolveInstitutionTab(params(''), true)).toBe('profile');
+    expect(resolveInstitutionTab(params('foo=bar'), true)).toBe('profile');
+  });
+
+  it('stays on Profile without manage permission', () => {
+    expect(resolveInstitutionTab(params('tab=rooms'), false)).toBe('profile');
+    expect(resolveInstitutionTab(params('room=12'), false)).toBe('profile');
+  });
 });
 
 describe('buildRenameBody', () => {

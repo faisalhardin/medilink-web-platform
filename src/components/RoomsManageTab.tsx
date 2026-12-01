@@ -8,15 +8,18 @@ import {
   listServicePoints,
   patchServicePoint,
 } from '@requests/servicePoint';
+import { GetJourneyPoints } from '@requests/journey';
 import { useJourneyBoards } from 'hooks/useJourneyBoards';
 import { canManageRooms } from '@utils/permissions';
 import { getStorageUser } from '@utils/storage';
 import { parseServicePointError } from '@utils/apiErrors';
 import type { ServicePoint } from '@models/servicePoint';
 import {
+  buildColumnNameMap,
   buildRenameBody,
   classifyManageHttpError,
   isDuplicateRoomName,
+  linkedColumnChips,
   parseRoomQuery,
   reduceRoomManageView,
   type RoomManageView,
@@ -34,22 +37,22 @@ type FormState =
 
 const CHIP_LIMIT = 3;
 
-function LinkedColumnChips({ ids }: { ids: string[] }) {
+function LinkedColumnChips({ columns }: { columns: { id: string; name: string }[] }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  if (ids.length === 0) return null;
+  if (columns.length === 0) return null;
 
-  const shown = expanded ? ids : ids.slice(0, CHIP_LIMIT);
-  const hidden = ids.length - shown.length;
+  const shown = expanded ? columns : columns.slice(0, CHIP_LIMIT);
+  const hidden = columns.length - shown.length;
 
   return (
     <span className="flex flex-wrap items-center gap-1">
-      {shown.map((id) => (
+      {shown.map((column) => (
         <span
-          key={id}
+          key={column.id}
           className="rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700"
         >
-          {id}
+          {column.name}
         </span>
       ))}
       {hidden > 0 && (
@@ -62,7 +65,7 @@ function LinkedColumnChips({ ids }: { ids: string[] }) {
           {t('servicePoint.columnsMore', { count: hidden })}
         </button>
       )}
-      {expanded && ids.length > CHIP_LIMIT && (
+      {expanded && columns.length > CHIP_LIMIT && (
         <button
           type="button"
           onClick={() => setExpanded(false)}
@@ -91,14 +94,34 @@ export default function RoomsManageTab() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [boardFilter, setBoardFilter] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
+  const [columnNameById, setColumnNameById] = useState<Map<string, string>>(new Map());
+
+  // Chips show column names, so load every board's columns once boards arrive.
+  // A board that fails to load just leaves its chips out.
+  useEffect(() => {
+    if (boards.length === 0) return;
+    let cancelled = false;
+    Promise.allSettled(boards.map((board) => GetJourneyPoints(board.id))).then((results) => {
+      if (cancelled) return;
+      const points = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+      setColumnNameById(buildColumnNameMap(points));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [boards]);
 
   const loadList = useCallback(async () => {
     dispatch({ type: 'fetch_start' });
     try {
-      const rooms = await listServicePoints({
-        include_archived: canArchiveView && includeArchived,
-        ...(boardFilter != null ? { board_id: boardFilter } : {}),
-      });
+      // 403/404 render as the access-lost panel / not-found notice, not a toast.
+      const rooms = await listServicePoints(
+        {
+          include_archived: canArchiveView && includeArchived,
+          ...(boardFilter != null ? { board_id: boardFilter } : {}),
+        },
+        { skipErrorReport: true }
+      );
       dispatch({ type: 'fetch_ok', rooms });
       return rooms;
     } catch (error) {
@@ -118,7 +141,7 @@ export default function RoomsManageTab() {
       if (roomId == null) return;
 
       try {
-        await getServicePoint(roomId);
+        await getServicePoint(roomId, { skipErrorReport: true });
       } catch (error) {
         if (cancelled) return;
         const kind = classifyManageHttpError(error);
@@ -326,13 +349,14 @@ export default function RoomsManageTab() {
                   onChange={setForm}
                   onSubmit={submitForm}
                   onCancel={closeForm}
-                  room={room}
                 />
               ) : (
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="font-medium text-gray-900">{room.name}</span>
-                    <LinkedColumnChips ids={room.journey_point_ids} />
+                    <LinkedColumnChips
+                      columns={linkedColumnChips(room.journey_point_ids, columnNameById)}
+                    />
                   </div>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-gray-500">
                     {room.archived && (
@@ -367,7 +391,6 @@ function RoomForm({
   onChange,
   onSubmit,
   onCancel,
-  room,
 }: {
   title: string;
   form: Extract<FormState, { mode: 'create' | 'rename' }>;
@@ -375,13 +398,8 @@ function RoomForm({
   onChange: (next: FormState) => void;
   onSubmit: () => void;
   onCancel: () => void;
-  room?: ServicePoint;
 }) {
   const { t } = useTranslation();
-  const showLocationHint =
-    form.mode === 'rename' &&
-    !!room?.is_clinical &&
-    room?.location?.sync_status === 'synced';
 
   return (
     <form
@@ -434,12 +452,6 @@ function RoomForm({
             ))}
           </select>
         </div>
-      )}
-
-      {showLocationHint && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          {t('servicePoint.locationHint')}
-        </p>
       )}
 
       <div className="flex items-center gap-2">

@@ -1,4 +1,5 @@
 import type { ServicePoint } from '@models/servicePoint';
+import type { JourneyPoint } from '@models/journey';
 import { getApiErrorStatus } from '@utils/apiErrors';
 
 /** HTTP boundary classification for room-manage calls. */
@@ -58,6 +59,39 @@ export function buildRenameBody(
   name: string
 ): { name: string; is_clinical: boolean } {
   return { name: name.trim(), is_clinical: room.is_clinical };
+}
+
+/** short_id → column name. A journey point's `id` in the API is its short_id. */
+export function buildColumnNameMap(points: JourneyPoint[]): Map<string, string> {
+  return new Map(points.map((point) => [String(point.id), point.name]));
+}
+
+/**
+ * Linked columns to show as chips, by name. Ids with no known name are left out,
+ * so users never see a raw short_id.
+ */
+export function linkedColumnChips(
+  ids: string[],
+  nameById: Map<string, string>
+): { id: string; name: string }[] {
+  return ids.flatMap((id) => {
+    const name = nameById.get(id);
+    return name === undefined ? [] : [{ id, name }];
+  });
+}
+
+export type InstitutionTab = 'profile' | 'rooms';
+
+/**
+ * Institution tab from the URL. `?tab=rooms` or a `?room=` deep-link opens Rooms,
+ * but only for users who can manage rooms; everyone else stays on Profile.
+ */
+export function resolveInstitutionTab(
+  params: URLSearchParams,
+  canManage: boolean
+): InstitutionTab {
+  if (!canManage) return 'profile';
+  return params.get('tab') === 'rooms' || params.has('room') ? 'rooms' : 'profile';
 }
 
 /** `?room=` deep-link. Non-positive / non-integer values are ignored. */

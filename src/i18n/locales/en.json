@@ -319,7 +319,6 @@
     "emptyCreate": "Add your first room",
     "columnsMore": "+{{count}}",
     "columnsLess": "Show less",
-    "locationHint": "This room is synced to SATUSEHAT. Renaming it here does not update its SATUSEHAT Location yet.",
     "errors": {
       "name_required": "Room name is required.",
       "name_taken": "A room with this name already exists.",

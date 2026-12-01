@@ -763,7 +763,6 @@
     "emptyCreate": "Tambah ruangan pertama",
     "columnsMore": "+{{count}}",
     "columnsLess": "Tampilkan lebih sedikit",
-    "locationHint": "Ruangan ini tersinkron ke SATUSEHAT. Mengubah nama di sini belum memperbarui Lokasi di SATUSEHAT.",
     "errors": {
       "name_required": "Nama ruangan wajib diisi.",
       "name_taken": "Ruangan dengan nama ini sudah ada.",

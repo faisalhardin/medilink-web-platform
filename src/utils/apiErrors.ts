@@ -10,6 +10,7 @@ interface AxiosErrorLike {
   config?: {
     url?: string;
     baseURL?: string;
+    skipErrorReport?: boolean;
   };
   response?: {
     status?: number;
@@ -110,6 +111,18 @@ function isServicePointRequestUrl(error: unknown): boolean {
 
 export function shouldSkipServicePointErrorReport(error: unknown): boolean {
   return isServicePointRequestUrl(error) && parseServicePointError(error) !== null;
+}
+
+/**
+ * The caller set `skipErrorReport` and handles 403/404 in its own UI (access-lost
+ * panel, not-found notice), so the global toast would be a duplicate. Every other
+ * status still toasts.
+ */
+export function isCallerHandledError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { config, response } = error as AxiosErrorLike;
+  if (config?.skipErrorReport !== true) return false;
+  return response?.status === 403 || response?.status === 404;
 }
 
 export function getApiErrorMessage(error: unknown): string {

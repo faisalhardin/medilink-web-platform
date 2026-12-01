@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isCallerHandledError,
   parseServicePointError,
   shouldSkipServicePointErrorReport,
   SERVICE_POINT_ERROR_NAMES,
@@ -120,5 +121,34 @@ describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
     };
     expect(parseServicePointError(error)).toBeNull();
     expect(shouldSkipServicePointErrorReport(error)).toBe(false);
+  });
+});
+
+describe('isCallerHandledError', () => {
+  const err = (status: number, skipErrorReport?: boolean) => ({
+    config: { url: ROOM_LIST_URL, skipErrorReport },
+    response: { status, data: {} },
+  });
+
+  it('skips the toast for a flagged 403 or 404', () => {
+    expect(isCallerHandledError(err(403, true))).toBe(true);
+    expect(isCallerHandledError(err(404, true))).toBe(true);
+  });
+
+  it('still toasts an unflagged Room 403 or 404', () => {
+    expect(isCallerHandledError(err(403))).toBe(false);
+    expect(isCallerHandledError(err(404))).toBe(false);
+    // and the service-point skip does not swallow it either
+    expect(shouldSkipServicePointErrorReport(err(403))).toBe(false);
+  });
+
+  it('still toasts other statuses on a flagged call', () => {
+    expect(isCallerHandledError(err(400, true))).toBe(false);
+    expect(isCallerHandledError(err(409, true))).toBe(false);
+  });
+
+  it('ignores non-error values', () => {
+    expect(isCallerHandledError(null)).toBe(false);
+    expect(isCallerHandledError('boom')).toBe(false);
   });
 });
