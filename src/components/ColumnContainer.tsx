@@ -8,6 +8,8 @@ import TaskCard from "./TaskCard";
 import { JourneyPoint, PatientVisitTask } from "@models/journey";
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { t } from "i18next";
+import { getStorageUser } from "@utils/storage";
+import { canManageRooms } from "@utils/permissions";
 
 interface Props {
   column: JourneyPoint;
@@ -245,6 +247,8 @@ interface ColumnActionsMenuProps {
 }
 
 const ColumnActionsMenu = ({ columnId, deleteColumn }: ColumnActionsMenuProps) => {
+  const canLinkRooms = canManageRooms(getStorageUser());
+
   return (
     <Menu as="div" className="relative inline-block text-left">
       <div>
@@ -287,6 +291,24 @@ const ColumnActionsMenu = ({ columnId, deleteColumn }: ColumnActionsMenuProps) =
         className="absolute right-0 z-30 mt-2 w-48 origin-top-right rounded-lg bg-white ring-1 shadow-lg ring-black/5 transition focus:outline-hidden data-closed:scale-95 data-closed:transform data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
       >
         <div className="py-1">
+          {canLinkRooms && (
+            <MenuItem disabled>
+              {({ disabled }) => (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  // FE-5: open column↔rooms link dialog (putJourneyPointRooms).
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  className="block w-full px-4 py-2 text-left text-xs sm:text-sm font-normal text-gray-400 data-focus:bg-gray-50 data-focus:outline-hidden cursor-not-allowed"
+                >
+                  {t('journey.linkRooms')}
+                </button>
+              )}
+            </MenuItem>
+          )}
           <MenuItem>
             <button
               type="button"

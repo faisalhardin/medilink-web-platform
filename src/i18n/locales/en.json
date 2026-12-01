@@ -290,6 +290,19 @@
     "editInstitution": "Edit Institution",
     "manageStaff": "Manage Staff"
   },
+  "accessLost": {
+    "title": "Access lost",
+    "message": "You no longer have permission for this action. Ask an administrator if you need access again."
+  },
+  "rooms": {
+    "tab": "Rooms",
+    "notFound": "Room not found",
+    "empty": "No rooms yet.",
+    "archived": "Archived",
+    "loadFailed": "Could not load rooms.",
+    "accessLostTitle": "Access lost",
+    "accessLostMessage": "You no longer have permission to manage rooms. Ask an administrator if you need access again."
+  },
   "staff": {
     "title": "Staff Management",
     "subtitle": "Manage staff members, roles, and access for your institution.",
@@ -336,6 +349,7 @@
     "completed": "Completed",
     "inProgress": "In Progress",
     "removeColumn": "Remove column",
+    "linkRooms": "Link rooms",
     "currentPoint": "Current journey point",
     "moveVisit": "Move visit",
     "move": "Move",

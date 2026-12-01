@@ -1,0 +1,72 @@
+import type { ServicePoint } from '@models/servicePoint';
+import { getApiErrorStatus } from '@utils/apiErrors';
+
+/** HTTP boundary classification for room-manage calls. */
+export type RoomManageErrorKind = 'access_lost' | 'room_not_found' | 'other';
+
+export type RoomManageView =
+  | { status: 'loading' }
+  | { status: 'ready'; rooms: ServicePoint[]; roomNotFound?: boolean }
+  | { status: 'access_lost' }
+  | { status: 'error' };
+
+export type RoomManageEvent =
+  | { type: 'fetch_start' }
+  | { type: 'fetch_ok'; rooms: ServicePoint[] }
+  | { type: 'http_error'; kind: RoomManageErrorKind; rooms?: ServicePoint[] }
+  | { type: 'clear_room_not_found' };
+
+export function classifyManageHttpError(error: unknown): RoomManageErrorKind {
+  const status = getApiErrorStatus(error);
+  if (status === 403) return 'access_lost';
+  if (status === 404) return 'room_not_found';
+  return 'other';
+}
+
+/** `?room=` deep-link. Non-positive / non-integer values are ignored. */
+export function parseRoomQuery(value: string | null): number | null {
+  if (value == null || value.trim() === '') return null;
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return id;
+}
+
+function roomsFrom(state: RoomManageView, fallback: ServicePoint[] = []): ServicePoint[] {
+  return state.status === 'ready' ? state.rooms : fallback;
+}
+
+export function reduceRoomManageView(
+  state: RoomManageView,
+  event: RoomManageEvent
+): RoomManageView {
+  switch (event.type) {
+    case 'fetch_start':
+      // Keep access_lost sticky until a successful fetch (mid-session revoke UX).
+      if (state.status === 'access_lost') return state;
+      // Soft refetch: keep list + 404 notice visible while reloading.
+      if (state.status === 'ready') return state;
+      return { status: 'loading' };
+    case 'fetch_ok':
+      return {
+        status: 'ready',
+        rooms: event.rooms,
+        // Preserve 404 notice across the required list refetch.
+        roomNotFound: state.status === 'ready' ? state.roomNotFound : undefined,
+      };
+    case 'http_error':
+      if (event.kind === 'access_lost') return { status: 'access_lost' };
+      if (event.kind === 'room_not_found') {
+        return {
+          status: 'ready',
+          rooms: event.rooms ?? roomsFrom(state),
+          roomNotFound: true,
+        };
+      }
+      return { status: 'error' };
+    case 'clear_room_not_found':
+      if (state.status === 'ready' && state.roomNotFound) {
+        return { status: 'ready', rooms: state.rooms };
+      }
+      return state;
+  }
+}
