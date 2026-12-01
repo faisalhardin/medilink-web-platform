@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasExplicitPermission } from './permissions';
+import { canManageRooms, hasExplicitPermission } from './permissions';
 import { PERMISSIONS } from 'constants/permissions';
 
 const manage = PERMISSIONS.servicePoint.manage;
@@ -39,6 +39,26 @@ describe('hasExplicitPermission', () => {
         },
         manage
       )
+    ).toBe(true);
+  });
+});
+
+describe('canManageRooms', () => {
+  it('is false for administrator without the grant', () => {
+    expect(
+      canManageRooms({
+        roles: [{ role_id: 1, name: 'administrator' }],
+        permissions: [],
+      })
+    ).toBe(false);
+  });
+
+  it('is true only with the explicit grant', () => {
+    expect(
+      canManageRooms({
+        roles: [{ role_id: 1, name: 'administrator' }],
+        permissions: [manage],
+      })
     ).toBe(true);
   });
 });

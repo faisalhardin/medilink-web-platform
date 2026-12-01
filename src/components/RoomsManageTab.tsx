@@ -5,6 +5,7 @@ import AccessLostPanel from '@components/AccessLostPanel';
 import { getServicePoint, listServicePoints } from '@requests/servicePoint';
 import {
   classifyManageHttpError,
+  parseRoomQuery,
   reduceRoomManageView,
   type RoomManageView,
 } from '@utils/roomManageView';
@@ -38,10 +39,8 @@ export default function RoomsManageTab() {
       const rooms = await loadList();
       if (cancelled || rooms === null) return;
 
-      const roomParam = searchParams.get('room');
-      if (!roomParam) return;
-      const roomId = Number(roomParam);
-      if (!Number.isFinite(roomId) || roomId <= 0) return;
+      const roomId = parseRoomQuery(searchParams.get('room'));
+      if (roomId == null) return;
 
       try {
         await getServicePoint(roomId);

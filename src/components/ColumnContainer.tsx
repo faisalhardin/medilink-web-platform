@@ -9,8 +9,7 @@ import { JourneyPoint, PatientVisitTask } from "@models/journey";
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { t } from "i18next";
 import { getStorageUser } from "@utils/storage";
-import { hasExplicitPermission } from "@utils/permissions";
-import { PERMISSIONS } from "constants/permissions";
+import { canManageRooms } from "@utils/permissions";
 
 interface Props {
   column: JourneyPoint;
@@ -248,10 +247,7 @@ interface ColumnActionsMenuProps {
 }
 
 const ColumnActionsMenu = ({ columnId, deleteColumn }: ColumnActionsMenuProps) => {
-  const canLinkRooms = hasExplicitPermission(
-    getStorageUser(),
-    PERMISSIONS.servicePoint.manage
-  );
+  const canLinkRooms = canManageRooms(getStorageUser());
 
   return (
     <Menu as="div" className="relative inline-block text-left">

@@ -5,7 +5,7 @@ import ProductOrderStatistics from '@components/ProductOrderStatistics';
 import RoomsManageTab from '@components/RoomsManageTab';
 import FolderTab from '@components/FolderTab';
 import { getStorageUser } from '@utils/storage';
-import { hasExplicitPermission, hasPermission } from '@utils/permissions';
+import { canManageRooms, hasPermission } from '@utils/permissions';
 import { PERMISSIONS } from 'constants/permissions';
 
 type InstitutionTab = 'profile' | 'rooms';
@@ -14,7 +14,7 @@ const Institution = () => {
   const { t } = useTranslation();
   const user = getStorageUser();
   const canViewStatistics = hasPermission(user, PERMISSIONS.product.statistics);
-  const canManageRooms = hasExplicitPermission(user, PERMISSIONS.servicePoint.manage);
+  const showRoomsManage = canManageRooms(user);
   const [activeTab, setActiveTab] = useState<InstitutionTab>('profile');
 
   return (
@@ -25,7 +25,7 @@ const Institution = () => {
         </div>
       )}
 
-      {canManageRooms && (
+      {showRoomsManage && (
         <div className="flex gap-1 px-6 pt-4">
           <FolderTab
             label={t('institution.institutionProfile')}
@@ -40,7 +40,7 @@ const Institution = () => {
         </div>
       )}
 
-      {canManageRooms && activeTab === 'rooms' ? (
+      {showRoomsManage && activeTab === 'rooms' ? (
         <div className="px-6 pb-6 pt-2">
           <RoomsManageTab />
         </div>

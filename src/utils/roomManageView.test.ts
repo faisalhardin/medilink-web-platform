@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyManageHttpError,
+  parseRoomQuery,
   reduceRoomManageView,
   type RoomManageView,
 } from './roomManageView';
@@ -28,6 +29,16 @@ describe('classifyManageHttpError', () => {
   it('maps other statuses to other', () => {
     expect(classifyManageHttpError({ response: { status: 500 } })).toBe('other');
     expect(classifyManageHttpError(null)).toBe('other');
+  });
+});
+
+describe('parseRoomQuery', () => {
+  it('accepts positive integers only', () => {
+    expect(parseRoomQuery('12')).toBe(12);
+    expect(parseRoomQuery(null)).toBeNull();
+    expect(parseRoomQuery('')).toBeNull();
+    expect(parseRoomQuery('0')).toBeNull();
+    expect(parseRoomQuery('1.5')).toBeNull();
   });
 });
 

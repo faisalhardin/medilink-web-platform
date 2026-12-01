@@ -17,6 +17,11 @@ export function hasExplicitPermission(user: UserForPermission | null, code: stri
   return user.permissions?.includes(code) ?? false;
 }
 
+/** Room-manage UI and include_archived. Administrator role alone does not pass. */
+export function canManageRooms(user: UserForPermission | null): boolean {
+  return hasExplicitPermission(user, PERMISSIONS.servicePoint.manage);
+}
+
 type StaffPermissionKey = keyof typeof PERMISSIONS.staff;
 
 export function hasStaffPermission(user: UserForPermission | null, key: StaffPermissionKey): boolean {

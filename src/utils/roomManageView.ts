@@ -1,4 +1,5 @@
 import type { ServicePoint } from '@models/servicePoint';
+import { getApiErrorStatus } from '@utils/apiErrors';
 
 /** HTTP boundary classification for room-manage calls. */
 export type RoomManageErrorKind = 'access_lost' | 'room_not_found' | 'other';
@@ -16,11 +17,18 @@ export type RoomManageEvent =
   | { type: 'clear_room_not_found' };
 
 export function classifyManageHttpError(error: unknown): RoomManageErrorKind {
-  if (!error || typeof error !== 'object') return 'other';
-  const status = (error as { response?: { status?: number } }).response?.status;
+  const status = getApiErrorStatus(error);
   if (status === 403) return 'access_lost';
   if (status === 404) return 'room_not_found';
   return 'other';
+}
+
+/** `?room=` deep-link. Non-positive / non-integer values are ignored. */
+export function parseRoomQuery(value: string | null): number | null {
+  if (value == null || value.trim() === '') return null;
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return id;
 }
 
 function roomsFrom(state: RoomManageView, fallback: ServicePoint[] = []): ServicePoint[] {

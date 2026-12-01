@@ -1,6 +1,6 @@
 import authedClient from '@utils/apiClient';
 import { JOURNEY_URL_PATH } from 'constants/constants';
-import { PERMISSIONS } from 'constants/permissions';
+
 import type {
   ArchiveServicePointResult,
   ColumnServicePoints,
@@ -8,7 +8,7 @@ import type {
   RoomJourneyPoints,
   ServicePoint,
 } from '@models/servicePoint';
-import { hasExplicitPermission } from '@utils/permissions';
+import { canManageRooms } from '@utils/permissions';
 import { getStorageUser } from '@utils/storage';
 
 function data<T>(response: { data: { data: T } }): T {
@@ -29,10 +29,7 @@ export async function listServicePoints(
   if (params?.board_id !== undefined) query.board_id = params.board_id;
   if (params?.id !== undefined) query.id = params.id;
   if (params?.name !== undefined) query.name = params.name;
-  if (
-    params?.include_archived === true &&
-    hasExplicitPermission(getStorageUser(), PERMISSIONS.servicePoint.manage)
-  ) {
+  if (params?.include_archived === true && canManageRooms(getStorageUser())) {
     query.include_archived = true;
   }
 
