@@ -1,10 +1,21 @@
-import { useCallback, useEffect, useReducer } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import AccessLostPanel from '@components/AccessLostPanel';
-import { getServicePoint, listServicePoints } from '@requests/servicePoint';
+import {
+  createServicePoint,
+  getServicePoint,
+  listServicePoints,
+  patchServicePoint,
+} from '@requests/servicePoint';
+import { useJourneyBoards } from 'hooks/useJourneyBoards';
+import { canManageRooms } from '@utils/permissions';
+import { getStorageUser } from '@utils/storage';
+import { parseServicePointError } from '@utils/apiErrors';
+import type { ServicePoint } from '@models/servicePoint';
 import {
   classifyManageHttpError,
+  isDuplicateRoomName,
   parseRoomQuery,
   reduceRoomManageView,
   type RoomManageView,
@@ -12,25 +23,88 @@ import {
 
 const initialView: RoomManageView = { status: 'loading' };
 
+/** Inline, field-level errors only — never toasted. */
+type FieldError = 'name_required' | 'name_taken' | 'clearing';
+
+type FormState =
+  | { mode: 'closed' }
+  | { mode: 'create'; name: string; boardId: number | null; error: FieldError | null; submitting: boolean }
+  | { mode: 'rename'; room: ServicePoint; name: string; error: FieldError | null; submitting: boolean };
+
+const CHIP_LIMIT = 3;
+
+function LinkedColumnChips({ ids }: { ids: string[] }) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  if (ids.length === 0) return null;
+
+  const shown = expanded ? ids : ids.slice(0, CHIP_LIMIT);
+  const hidden = ids.length - shown.length;
+
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {shown.map((id) => (
+        <span
+          key={id}
+          className="rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700"
+        >
+          {id}
+        </span>
+      ))}
+      {hidden > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          aria-expanded={expanded}
+          className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600 hover:bg-gray-200"
+        >
+          {t('servicePoint.columnsMore', { count: hidden })}
+        </button>
+      )}
+      {expanded && ids.length > CHIP_LIMIT && (
+        <button
+          type="button"
+          onClick={() => setExpanded(false)}
+          aria-expanded={expanded}
+          className="text-xs text-gray-500 underline hover:text-gray-700"
+        >
+          {t('servicePoint.columnsLess')}
+        </button>
+      )}
+    </span>
+  );
+}
+
 /**
- * Rooms manage shell (FE-2). List + 403/404 handling only — CRUD is FE-3.
+ * Rooms manage tab (FE-2 shell + FE-3 list/create/rename).
+ * Field errors (name_required, name_taken, clearing) show inline on the name
+ * input; 403 → access lost, 404 → not-found notice + refetch (FE-2 behavior).
  */
 export default function RoomsManageTab() {
   const { t } = useTranslation();
+  const user = getStorageUser();
+  const canArchiveView = canManageRooms(user);
   const [searchParams] = useSearchParams();
+  const { boards } = useJourneyBoards();
   const [view, dispatch] = useReducer(reduceRoomManageView, initialView);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [boardFilter, setBoardFilter] = useState<number | null>(null);
+  const [form, setForm] = useState<FormState>({ mode: 'closed' });
 
   const loadList = useCallback(async () => {
     dispatch({ type: 'fetch_start' });
     try {
-      const rooms = await listServicePoints({ include_archived: true });
+      const rooms = await listServicePoints({
+        include_archived: canArchiveView && includeArchived,
+        ...(boardFilter != null ? { board_id: boardFilter } : {}),
+      });
       dispatch({ type: 'fetch_ok', rooms });
       return rooms;
     } catch (error) {
       dispatch({ type: 'http_error', kind: classifyManageHttpError(error) });
       return null;
     }
-  }, []);
+  }, [canArchiveView, includeArchived, boardFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,6 +135,78 @@ export default function RoomsManageTab() {
     };
   }, [loadList, searchParams]);
 
+  const rooms = view.status === 'ready' ? view.rooms : [];
+
+  const openCreate = () =>
+    setForm({
+      mode: 'create',
+      name: '',
+      boardId: boardFilter ?? boards[0]?.id ?? null,
+      error: null,
+      submitting: false,
+    });
+
+  const openRename = (room: ServicePoint) =>
+    setForm({ mode: 'rename', room, name: room.name, error: null, submitting: false });
+
+  const closeForm = () => setForm({ mode: 'closed' });
+
+  const submitForm = async () => {
+    if (form.mode === 'closed') return;
+
+    const trimmed = form.name.trim();
+    const excludeId = form.mode === 'rename' ? form.room.id : undefined;
+
+    if (trimmed === '') {
+      setForm({ ...form, error: 'name_required' });
+      return;
+    }
+    if (isDuplicateRoomName(form.name, rooms, excludeId)) {
+      setForm({ ...form, error: 'name_taken' });
+      return;
+    }
+
+    setForm({ ...form, error: null, submitting: true });
+    try {
+      if (form.mode === 'create') {
+        if (form.boardId == null) {
+          setForm({ ...form, submitting: false });
+          return;
+        }
+        await createServicePoint({ name: trimmed, board_id: form.boardId, is_clinical: false });
+      } else {
+        await patchServicePoint(form.room.id, { name: trimmed });
+      }
+      closeForm();
+      await loadList();
+    } catch (error) {
+      // Functional updates: the user may have kept typing during the request,
+      // so preserve the latest form state rather than the stale pre-await copy.
+      const parsed = parseServicePointError(error);
+      if (parsed && (parsed.name === 'name_taken' || parsed.name === 'clearing')) {
+        const fieldError: FieldError = parsed.name;
+        setForm((prev) =>
+          prev.mode === 'closed' ? prev : { ...prev, error: fieldError, submitting: false }
+        );
+        return;
+      }
+      const kind = classifyManageHttpError(error);
+      if (kind === 'access_lost') {
+        dispatch({ type: 'http_error', kind: 'access_lost' });
+        closeForm();
+        return;
+      }
+      if (kind === 'room_not_found') {
+        dispatch({ type: 'http_error', kind: 'room_not_found', rooms });
+        closeForm();
+        await loadList();
+        return;
+      }
+      // Other errors are surfaced by the global interceptor toast.
+      setForm((prev) => (prev.mode === 'closed' ? prev : { ...prev, submitting: false }));
+    }
+  };
+
   if (view.status === 'loading') {
     return (
       <div className="flex items-center justify-center py-16">
@@ -86,7 +232,8 @@ export default function RoomsManageTab() {
     );
   }
 
-  // ready
+  const showBoardFilter = boards.length > 1;
+
   return (
     <div className="space-y-4">
       {view.roomNotFound && (
@@ -97,29 +244,219 @@ export default function RoomsManageTab() {
           {t('rooms.notFound')}
         </div>
       )}
-      {view.rooms.length === 0 ? (
-        <p className="text-sm text-gray-500">{t('rooms.empty')}</p>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {showBoardFilter && (
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              <span>{t('servicePoint.boardFilterLabel')}</span>
+              <select
+                value={boardFilter ?? ''}
+                onChange={(e) =>
+                  setBoardFilter(e.target.value === '' ? null : Number(e.target.value))
+                }
+                className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+              >
+                <option value="">{t('servicePoint.boardFilterAll')}</option>
+                {boards.map((board) => (
+                  <option key={board.id} value={board.id}>
+                    {board.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {canArchiveView && (
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              <input
+                type="checkbox"
+                checked={includeArchived}
+                onChange={(e) => setIncludeArchived(e.target.checked)}
+                className="h-4 w-4"
+              />
+              <span>{t('servicePoint.includeArchived')}</span>
+            </label>
+          )}
+        </div>
+        {rooms.length > 0 && form.mode === 'closed' && (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            {t('servicePoint.add')}
+          </button>
+        )}
+      </div>
+
+      {form.mode === 'create' && (
+        <RoomForm
+          title={t('servicePoint.createTitle')}
+          form={form}
+          boards={boards}
+          onChange={setForm}
+          onSubmit={submitForm}
+          onCancel={closeForm}
+        />
+      )}
+
+      {rooms.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center">
+          <p className="text-sm text-gray-500">{t('rooms.empty')}</p>
+          {form.mode === 'closed' && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="mt-3 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              {t('servicePoint.emptyCreate')}
+            </button>
+          )}
+        </div>
       ) : (
         <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
-          {view.rooms.map((room) => (
-            <li
-              key={room.id}
-              className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-            >
-              <span className="font-medium text-gray-900">{room.name}</span>
-              <span className="flex items-center gap-2 text-xs text-gray-500">
-                {room.archived && (
-                  <span className="rounded bg-gray-100 px-2 py-0.5 text-gray-600">
-                    {t('rooms.archived')}
+          {rooms.map((room) => (
+            <li key={room.id} className="px-4 py-3 text-sm">
+              {form.mode === 'rename' && form.room.id === room.id ? (
+                <RoomForm
+                  title={t('servicePoint.renameTitle')}
+                  form={form}
+                  boards={boards}
+                  onChange={setForm}
+                  onSubmit={submitForm}
+                  onCancel={closeForm}
+                  room={room}
+                />
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="font-medium text-gray-900">{room.name}</span>
+                    <LinkedColumnChips ids={room.journey_point_ids} />
+                  </div>
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-gray-500">
+                    {room.archived && (
+                      <span className="rounded bg-gray-100 px-2 py-0.5 text-gray-600">
+                        {t('rooms.archived')}
+                      </span>
+                    )}
+                    {!room.archived && (
+                      <button
+                        type="button"
+                        onClick={() => openRename(room)}
+                        className="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                      >
+                        {t('servicePoint.renameAction')}
+                      </button>
+                    )}
                   </span>
-                )}
-                <span className="font-mono">#{room.id}</span>
-              </span>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {/* FE-3: create / rename / archive actions mount here */}
     </div>
+  );
+}
+
+function RoomForm({
+  title,
+  form,
+  boards,
+  onChange,
+  onSubmit,
+  onCancel,
+  room,
+}: {
+  title: string;
+  form: Extract<FormState, { mode: 'create' | 'rename' }>;
+  boards: { id: number; name: string }[];
+  onChange: (next: FormState) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+  room?: ServicePoint;
+}) {
+  const { t } = useTranslation();
+  const showLocationHint =
+    form.mode === 'rename' &&
+    !!room?.is_clinical &&
+    room?.location?.sync_status === 'synced';
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+      className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4"
+    >
+      <p className="text-sm font-semibold text-gray-800">{title}</p>
+
+      <div className="space-y-1">
+        <label className="block text-xs font-medium text-gray-600">
+          {t('servicePoint.nameLabel')}
+        </label>
+        <input
+          type="text"
+          autoFocus
+          value={form.name}
+          placeholder={t('servicePoint.namePlaceholder')}
+          onChange={(e) => onChange({ ...form, name: e.target.value, error: null })}
+          aria-invalid={form.error != null}
+          className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+            form.error ? 'border-red-400 bg-red-50' : 'border-gray-300'
+          }`}
+        />
+        {form.error && (
+          <p role="alert" className="text-xs text-red-600">
+            {t(`servicePoint.errors.${form.error}`)}
+          </p>
+        )}
+      </div>
+
+      {form.mode === 'create' && (
+        <div className="space-y-1">
+          <label className="block text-xs font-medium text-gray-600">
+            {t('servicePoint.boardLabel')}
+          </label>
+          <select
+            value={form.boardId ?? ''}
+            onChange={(e) =>
+              onChange({ ...form, boardId: e.target.value === '' ? null : Number(e.target.value) })
+            }
+            className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+          >
+            {boards.map((board) => (
+              <option key={board.id} value={board.id}>
+                {board.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {showLocationHint && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {t('servicePoint.locationHint')}
+        </p>
+      )}
+
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={form.submitting || (form.mode === 'create' && form.boardId == null)}
+          className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          {t('servicePoint.save')}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          {t('servicePoint.cancel')}
+        </button>
+      </div>
+    </form>
   );
 }
