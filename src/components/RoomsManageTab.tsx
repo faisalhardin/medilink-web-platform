@@ -14,6 +14,7 @@ import { getStorageUser } from '@utils/storage';
 import { parseServicePointError } from '@utils/apiErrors';
 import type { ServicePoint } from '@models/servicePoint';
 import {
+  buildRenameBody,
   classifyManageHttpError,
   isDuplicateRoomName,
   parseRoomQuery,
@@ -175,7 +176,7 @@ export default function RoomsManageTab() {
         }
         await createServicePoint({ name: trimmed, board_id: form.boardId, is_clinical: false });
       } else {
-        await patchServicePoint(form.room.id, { name: trimmed });
+        await patchServicePoint(form.room.id, buildRenameBody(form.room, trimmed));
       }
       closeForm();
       await loadList();

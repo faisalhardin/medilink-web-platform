@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildRenameBody,
   classifyManageHttpError,
   isDuplicateRoomName,
   parseRoomQuery,
@@ -17,6 +18,19 @@ const room = (id: number, overrides: Partial<ServicePoint> = {}): ServicePoint =
   journey_point_ids: [],
   location: null,
   ...overrides,
+});
+
+describe('buildRenameBody', () => {
+  it('keeps is_clinical: true when renaming a clinical room', () => {
+    expect(buildRenameBody(room(1, { is_clinical: true }), '  Poli Gigi ')).toEqual({
+      name: 'Poli Gigi',
+      is_clinical: true,
+    });
+  });
+
+  it('keeps is_clinical: false when renaming a non-clinical room', () => {
+    expect(buildRenameBody(room(1), 'Lab')).toEqual({ name: 'Lab', is_clinical: false });
+  });
 });
 
 describe('isDuplicateRoomName', () => {

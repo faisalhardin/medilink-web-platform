@@ -49,6 +49,17 @@ export function isDuplicateRoomName(
   );
 }
 
+/**
+ * PATCH body for a rename. Carries the room's current `is_clinical`, because the
+ * backend decodes a missing value as `false` and would clear the clinical flag.
+ */
+export function buildRenameBody(
+  room: Pick<ServicePoint, 'is_clinical'>,
+  name: string
+): { name: string; is_clinical: boolean } {
+  return { name: name.trim(), is_clinical: room.is_clinical };
+}
+
 /** `?room=` deep-link. Non-positive / non-integer values are ignored. */
 export function parseRoomQuery(value: string | null): number | null {
   if (value == null || value.trim() === '') return null;
