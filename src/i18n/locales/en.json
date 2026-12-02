@@ -317,7 +317,7 @@
     "renameAction": "Rename",
     "archiveAction": "Archive",
     "archive_confirm": "Archive room \"{{name}}\"?",
-    "archive_open_visits_one": "Can't archive: {{count}} open visit is still in this room. Move them first.",
+    "archive_open_visits_one": "Can't archive: {{count}} open visit is still in this room. Move it first.",
     "archive_open_visits_other": "Can't archive: {{count}} open visits are still in this room. Move them first.",
     "archive_open_visits_unknown": "Can't archive: open visits are still in this room. Move them first.",
     "archive_failed": "Could not archive this room. Try again.",
