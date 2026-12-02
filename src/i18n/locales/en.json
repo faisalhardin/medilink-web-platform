@@ -303,6 +303,28 @@
     "accessLostTitle": "Access lost",
     "accessLostMessage": "You no longer have permission to manage rooms. Ask an administrator if you need access again."
   },
+  "servicePoint": {
+    "add": "Add room",
+    "createTitle": "Add room",
+    "renameTitle": "Rename room",
+    "nameLabel": "Room name",
+    "namePlaceholder": "e.g. Poli Umum",
+    "boardLabel": "Board",
+    "boardFilterLabel": "Filter by board",
+    "boardFilterAll": "All boards",
+    "save": "Save",
+    "cancel": "Cancel",
+    "renameAction": "Rename",
+    "includeArchived": "Show archived",
+    "emptyCreate": "Add your first room",
+    "columnsMore": "+{{count}}",
+    "columnsLess": "Show less",
+    "errors": {
+      "name_required": "Room name is required.",
+      "name_taken": "A room with this name already exists.",
+      "clearing": "This room is being cleared. Try again shortly."
+    }
+  },
   "staff": {
     "title": "Staff Management",
     "subtitle": "Manage staff members, roles, and access for your institution.",

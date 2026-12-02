@@ -1,4 +1,5 @@
 import type { ServicePoint } from '@models/servicePoint';
+import type { JourneyPoint } from '@models/journey';
 import { getApiErrorStatus } from '@utils/apiErrors';
 
 /** HTTP boundary classification for room-manage calls. */
@@ -21,6 +22,76 @@ export function classifyManageHttpError(error: unknown): RoomManageErrorKind {
   if (status === 403) return 'access_lost';
   if (status === 404) return 'room_not_found';
   return 'other';
+}
+
+/** Trim + case-fold a room name for comparison. */
+export function normalizeRoomName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * Client-side duplicate guard for create/rename.
+ * Matches only ACTIVE rooms (archived names are reusable) and ignores `excludeId`
+ * so a room's own current name is never a duplicate of itself. Empty/whitespace
+ * is not a duplicate — that is `name_required`, handled separately.
+ */
+export function isDuplicateRoomName(
+  name: string,
+  rooms: ServicePoint[],
+  excludeId?: number
+): boolean {
+  const normalized = normalizeRoomName(name);
+  if (normalized === '') return false;
+  return rooms.some(
+    (room) =>
+      !room.archived &&
+      room.id !== excludeId &&
+      normalizeRoomName(room.name) === normalized
+  );
+}
+
+/**
+ * PATCH body for a rename. Carries the room's current `is_clinical`, because the
+ * backend decodes a missing value as `false` and would clear the clinical flag.
+ */
+export function buildRenameBody(
+  room: Pick<ServicePoint, 'is_clinical'>,
+  name: string
+): { name: string; is_clinical: boolean } {
+  return { name: name.trim(), is_clinical: room.is_clinical };
+}
+
+/** short_id → column name. A journey point's `id` in the API is its short_id. */
+export function buildColumnNameMap(points: JourneyPoint[]): Map<string, string> {
+  return new Map(points.map((point) => [String(point.id), point.name]));
+}
+
+/**
+ * Linked columns to show as chips, by name. Ids with no known name are left out,
+ * so users never see a raw short_id.
+ */
+export function linkedColumnChips(
+  ids: string[],
+  nameById: Map<string, string>
+): { id: string; name: string }[] {
+  return ids.flatMap((id) => {
+    const name = nameById.get(id);
+    return name === undefined ? [] : [{ id, name }];
+  });
+}
+
+export type InstitutionTab = 'profile' | 'rooms';
+
+/**
+ * Institution tab from the URL. `?tab=rooms` or a `?room=` deep-link opens Rooms,
+ * but only for users who can manage rooms; everyone else stays on Profile.
+ */
+export function resolveInstitutionTab(
+  params: URLSearchParams,
+  canManage: boolean
+): InstitutionTab {
+  if (!canManage) return 'profile';
+  return params.get('tab') === 'rooms' || params.has('room') ? 'rooms' : 'profile';
 }
 
 /** `?room=` deep-link. Non-positive / non-integer values are ignored. */

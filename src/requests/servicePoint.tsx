@@ -15,6 +15,9 @@ function data<T>(response: { data: { data: T } }): T {
   return response.data.data;
 }
 
+/** Set `skipErrorReport` only where the caller renders its own 403/404 UI. */
+export type RequestOptions = { skipErrorReport?: boolean };
+
 export type ListServicePointsParams = {
   board_id?: number;
   include_archived?: boolean;
@@ -23,7 +26,8 @@ export type ListServicePointsParams = {
 };
 
 export async function listServicePoints(
-  params?: ListServicePointsParams
+  params?: ListServicePointsParams,
+  options?: RequestOptions
 ): Promise<ServicePoint[]> {
   const query: Record<string, unknown> = {};
   if (params?.board_id !== undefined) query.board_id = params.board_id;
@@ -36,13 +40,18 @@ export async function listServicePoints(
   const response = await authedClient.get(`${JOURNEY_URL_PATH}/service-point`, {
     withCredentials: true,
     params: query,
+    skipErrorReport: options?.skipErrorReport,
   });
   return data(response);
 }
 
-export async function getServicePoint(id: number): Promise<ServicePoint> {
+export async function getServicePoint(
+  id: number,
+  options?: RequestOptions
+): Promise<ServicePoint> {
   const response = await authedClient.get(`${JOURNEY_URL_PATH}/service-point/${id}`, {
     withCredentials: true,
+    skipErrorReport: options?.skipErrorReport,
   });
   return data(response);
 }
@@ -60,7 +69,8 @@ export async function createServicePoint(body: {
 
 export async function patchServicePoint(
   id: number,
-  body: { name?: string; is_clinical?: boolean }
+  // is_clinical is required: the backend decodes a missing value as false.
+  body: { name?: string; is_clinical: boolean }
 ): Promise<ServicePoint> {
   const response = await authedClient.patch(
     `${JOURNEY_URL_PATH}/service-point/${id}`,

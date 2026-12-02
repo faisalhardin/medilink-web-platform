@@ -746,5 +746,27 @@
     "loadFailed": "Gagal memuat ruangan.",
     "accessLostTitle": "Akses hilang",
     "accessLostMessage": "Anda tidak lagi memiliki izin untuk mengelola ruangan. Minta administrator jika Anda membutuhkan akses lagi."
+  },
+  "servicePoint": {
+    "add": "Tambah ruangan",
+    "createTitle": "Tambah ruangan",
+    "renameTitle": "Ubah nama ruangan",
+    "nameLabel": "Nama ruangan",
+    "namePlaceholder": "mis. Poli Umum",
+    "boardLabel": "Papan",
+    "boardFilterLabel": "Saring berdasarkan papan",
+    "boardFilterAll": "Semua papan",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "renameAction": "Ubah nama",
+    "includeArchived": "Tampilkan yang diarsipkan",
+    "emptyCreate": "Tambah ruangan pertama",
+    "columnsMore": "+{{count}}",
+    "columnsLess": "Tampilkan lebih sedikit",
+    "errors": {
+      "name_required": "Nama ruangan wajib diisi.",
+      "name_taken": "Ruangan dengan nama ini sudah ada.",
+      "clearing": "Ruangan ini sedang dibersihkan. Coba lagi sebentar."
+    }
   }
 }

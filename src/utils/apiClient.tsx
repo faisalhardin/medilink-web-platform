@@ -2,7 +2,14 @@ import axios from 'axios';
 import { setupAxiosTokenExpirationInterceptor } from './tokenExpiration';
 import { JWT_TOKEN_KEY } from "constants/constants";
 import { showApiErrorReport } from './apiErrorReport';
-import { shouldSkipServicePointErrorReport } from './apiErrors';
+import { isCallerHandledError, shouldSkipServicePointErrorReport } from './apiErrors';
+
+declare module 'axios' {
+    interface AxiosRequestConfig {
+        /** Skip the global toast for 403/404; the caller shows its own UI for them. */
+        skipErrorReport?: boolean;
+    }
+}
 
 // Create axios instance
 export const authedClient = axios.create({
@@ -54,7 +61,7 @@ authedClient.interceptors.response.use(
 
         // Show backend messages for client errors (except 401 — auth refresh handles it)
         if (status && status >= 400 && status < 500 && status !== 401) {
-            if (!shouldSkipServicePointErrorReport(error)) {
+            if (!shouldSkipServicePointErrorReport(error) && !isCallerHandledError(error)) {
                 showApiErrorReport(error);
             }
         }

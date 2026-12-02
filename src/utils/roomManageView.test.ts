@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildColumnNameMap,
+  buildRenameBody,
   classifyManageHttpError,
+  isDuplicateRoomName,
+  linkedColumnChips,
   parseRoomQuery,
   reduceRoomManageView,
+  resolveInstitutionTab,
   type RoomManageView,
 } from './roomManageView';
 import type { ServicePoint } from '@models/servicePoint';
 
-const room = (id: number): ServicePoint => ({
+const room = (id: number, overrides: Partial<ServicePoint> = {}): ServicePoint => ({
   id,
   name: `Room ${id}`,
   board_id: 1,
@@ -15,6 +20,96 @@ const room = (id: number): ServicePoint => ({
   archived: false,
   journey_point_ids: [],
   location: null,
+  ...overrides,
+});
+
+describe('linkedColumnChips', () => {
+  const nameById = buildColumnNameMap([
+    { id: 'aB3x9', name: 'Pemeriksaan', position: 1, board_id: 1 },
+    { id: 'Zq7Lm', name: 'Kasir', position: 2, board_id: 1 },
+  ]);
+
+  it('maps short_ids to column names in the room order', () => {
+    expect(linkedColumnChips(['Zq7Lm', 'aB3x9'], nameById)).toEqual([
+      { id: 'Zq7Lm', name: 'Kasir' },
+      { id: 'aB3x9', name: 'Pemeriksaan' },
+    ]);
+  });
+
+  it('leaves out ids with no known column, never showing a raw short_id', () => {
+    expect(linkedColumnChips(['aB3x9', 'unknown1'], nameById)).toEqual([
+      { id: 'aB3x9', name: 'Pemeriksaan' },
+    ]);
+    expect(linkedColumnChips(['aB3x9'], new Map())).toEqual([]);
+  });
+});
+
+describe('resolveInstitutionTab', () => {
+  const params = (query: string) => new URLSearchParams(query);
+
+  it('opens Rooms for ?tab=rooms', () => {
+    expect(resolveInstitutionTab(params('tab=rooms'), true)).toBe('rooms');
+  });
+
+  it('opens Rooms for a ?room= deep-link without ?tab', () => {
+    // Unknown id: the tab still opens, so RoomsManageTab can show "Room not found".
+    expect(resolveInstitutionTab(params('room=999'), true)).toBe('rooms');
+  });
+
+  it('stays on Profile with no tab params', () => {
+    expect(resolveInstitutionTab(params(''), true)).toBe('profile');
+    expect(resolveInstitutionTab(params('foo=bar'), true)).toBe('profile');
+  });
+
+  it('stays on Profile without manage permission', () => {
+    expect(resolveInstitutionTab(params('tab=rooms'), false)).toBe('profile');
+    expect(resolveInstitutionTab(params('room=12'), false)).toBe('profile');
+  });
+});
+
+describe('buildRenameBody', () => {
+  it('keeps is_clinical: true when renaming a clinical room', () => {
+    expect(buildRenameBody(room(1, { is_clinical: true }), '  Poli Gigi ')).toEqual({
+      name: 'Poli Gigi',
+      is_clinical: true,
+    });
+  });
+
+  it('keeps is_clinical: false when renaming a non-clinical room', () => {
+    expect(buildRenameBody(room(1), 'Lab')).toEqual({ name: 'Lab', is_clinical: false });
+  });
+});
+
+describe('isDuplicateRoomName', () => {
+  const rooms = [
+    room(1, { name: 'Poli Umum' }),
+    room(2, { name: 'Dental' }),
+    room(3, { name: 'Old Room', archived: true }),
+  ];
+
+  it('matches ignoring case', () => {
+    expect(isDuplicateRoomName('poli umum', rooms)).toBe(true);
+    expect(isDuplicateRoomName('POLI UMUM', rooms)).toBe(true);
+  });
+
+  it('matches ignoring surrounding whitespace', () => {
+    expect(isDuplicateRoomName('  Dental  ', rooms)).toBe(true);
+  });
+
+  it('does not match an archived room name (archived names are reusable)', () => {
+    expect(isDuplicateRoomName('Old Room', rooms)).toBe(false);
+  });
+
+  it('does not treat a room\'s own name as a duplicate', () => {
+    expect(isDuplicateRoomName('Poli Umum', rooms, 1)).toBe(false);
+    // but still catches a different active room
+    expect(isDuplicateRoomName('Dental', rooms, 1)).toBe(true);
+  });
+
+  it('treats empty/whitespace as not-a-duplicate', () => {
+    expect(isDuplicateRoomName('', rooms)).toBe(false);
+    expect(isDuplicateRoomName('   ', rooms)).toBe(false);
+  });
 });
 
 describe('classifyManageHttpError', () => {
