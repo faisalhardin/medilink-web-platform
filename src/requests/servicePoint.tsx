@@ -80,9 +80,13 @@ export async function patchServicePoint(
   return data(response);
 }
 
-export async function archiveServicePoint(id: number): Promise<ArchiveServicePointResult> {
+export async function archiveServicePoint(
+  id: number,
+  options?: RequestOptions
+): Promise<ArchiveServicePointResult> {
   const response = await authedClient.delete(`${JOURNEY_URL_PATH}/service-point/${id}`, {
     withCredentials: true,
+    skipErrorReport: options?.skipErrorReport,
   });
   return data(response);
 }

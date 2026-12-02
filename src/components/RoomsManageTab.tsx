@@ -5,6 +5,7 @@ import AccessLostPanel from '@components/AccessLostPanel';
 import {
   createServicePoint,
   getServicePoint,
+  archiveServicePoint,
   listServicePoints,
   patchServicePoint,
 } from '@requests/servicePoint';
@@ -17,6 +18,7 @@ import type { ServicePoint } from '@models/servicePoint';
 import {
   buildColumnNameMap,
   buildRenameBody,
+  classifyArchiveError,
   classifyManageHttpError,
   isDuplicateRoomName,
   linkedColumnChips,
@@ -34,6 +36,17 @@ type FormState =
   | { mode: 'closed' }
   | { mode: 'create'; name: string; boardId: number | null; error: FieldError | null; submitting: boolean }
   | { mode: 'rename'; room: ServicePoint; name: string; error: FieldError | null; submitting: boolean };
+
+type ArchiveDialog =
+  | { phase: 'closed' }
+  | {
+      phase: 'confirm';
+      room: ServicePoint;
+      submitting: boolean;
+      /** null = not blocked; count null = 409 without a numeric count */
+      openVisits: null | { count: number | null };
+      genericError: boolean;
+    };
 
 const CHIP_LIMIT = 3;
 
@@ -94,6 +107,7 @@ export default function RoomsManageTab() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [boardFilter, setBoardFilter] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
+  const [archiveDialog, setArchiveDialog] = useState<ArchiveDialog>({ phase: 'closed' });
   const [columnNameById, setColumnNameById] = useState<Map<string, string>>(new Map());
 
   // Chips show column names, so load every board's columns once boards arrive.
@@ -231,6 +245,61 @@ export default function RoomsManageTab() {
     }
   };
 
+  const closeArchiveDialog = () => {
+    setArchiveDialog((prev) =>
+      prev.phase === 'confirm' && prev.submitting ? prev : { phase: 'closed' }
+    );
+  };
+
+  const confirmArchive = async () => {
+    if (
+      archiveDialog.phase !== 'confirm' ||
+      archiveDialog.submitting ||
+      archiveDialog.openVisits !== null
+    ) {
+      return;
+    }
+    const roomId = archiveDialog.room.id;
+    setArchiveDialog({ ...archiveDialog, submitting: true, genericError: false });
+    try {
+      // 403/404 render as access-lost / not-found; skip the global toast for those.
+      await archiveServicePoint(roomId, { skipErrorReport: true });
+      setArchiveDialog({ phase: 'closed' });
+      await loadList();
+    } catch (error) {
+      const outcome = classifyArchiveError(error);
+      if (outcome.kind === 'blocked') {
+        setArchiveDialog((prev) =>
+          prev.phase === 'confirm'
+            ? {
+                ...prev,
+                submitting: false,
+                openVisits: { count: outcome.count },
+                genericError: false,
+              }
+            : prev
+        );
+        return;
+      }
+      if (outcome.kind === 'access_lost') {
+        dispatch({ type: 'http_error', kind: 'access_lost' });
+        setArchiveDialog({ phase: 'closed' });
+        return;
+      }
+      if (outcome.kind === 'not_found') {
+        dispatch({ type: 'http_error', kind: 'room_not_found', rooms });
+        setArchiveDialog({ phase: 'closed' });
+        await loadList();
+        return;
+      }
+      setArchiveDialog((prev) =>
+        prev.phase === 'confirm'
+          ? { ...prev, submitting: false, genericError: true }
+          : prev
+      );
+    }
+  };
+
   if (view.status === 'loading') {
     return (
       <div className="flex items-center justify-center py-16">
@@ -365,13 +434,30 @@ export default function RoomsManageTab() {
                       </span>
                     )}
                     {!room.archived && (
-                      <button
-                        type="button"
-                        onClick={() => openRename(room)}
-                        className="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                      >
-                        {t('servicePoint.renameAction')}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openRename(room)}
+                          className="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                          {t('servicePoint.renameAction')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setArchiveDialog({
+                              phase: 'confirm',
+                              room,
+                              submitting: false,
+                              openVisits: null,
+                              genericError: false,
+                            })
+                          }
+                          className="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                          {t('servicePoint.archiveAction')}
+                        </button>
+                      </>
                     )}
                   </span>
                 </div>
@@ -379,6 +465,59 @@ export default function RoomsManageTab() {
             </li>
           ))}
         </ul>
+      )}
+
+      {archiveDialog.phase === 'confirm' && (
+        <div
+          className="fixed inset-0 z-50 !m-0 flex items-center justify-center bg-gray-900/40 p-4"
+          role="presentation"
+          onClick={closeArchiveDialog}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="archive-room-title"
+            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-lg"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="archive-room-title" className="text-lg font-semibold text-gray-900">
+              {t('servicePoint.archive_confirm', { name: archiveDialog.room.name })}
+            </h2>
+            <p className="mt-3 text-sm text-gray-600">{t('servicePoint.archive_links_note')}</p>
+            {archiveDialog.openVisits !== null && (
+              <p className="mt-3 text-sm text-red-800">
+                {archiveDialog.openVisits.count === null
+                  ? t('servicePoint.archive_open_visits_unknown')
+                  : t('servicePoint.archive_open_visits', {
+                      count: archiveDialog.openVisits.count,
+                    })}
+              </p>
+            )}
+            {archiveDialog.genericError && (
+              <p className="mt-3 text-sm text-red-800">{t('servicePoint.archive_failed')}</p>
+            )}
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeArchiveDialog}
+                disabled={archiveDialog.submitting}
+                className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                {t('servicePoint.cancel')}
+              </button>
+              {archiveDialog.openVisits === null && (
+                <button
+                  type="button"
+                  onClick={() => void confirmArchive()}
+                  disabled={archiveDialog.submitting}
+                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {t('servicePoint.archiveAction')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

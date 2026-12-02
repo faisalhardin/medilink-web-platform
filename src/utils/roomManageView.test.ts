@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildColumnNameMap,
   buildRenameBody,
+  classifyArchiveError,
   classifyManageHttpError,
   isDuplicateRoomName,
   linkedColumnChips,
@@ -11,6 +12,32 @@ import {
   type RoomManageView,
 } from './roomManageView';
 import type { ServicePoint } from '@models/servicePoint';
+
+const ARCHIVE_URL = '/v1/journey/service-point/12';
+
+function archiveErr(
+  status: number,
+  error_name?: string,
+  extras?: { count?: number }
+) {
+  return {
+    config: { url: ARCHIVE_URL, skipErrorReport: true },
+    response: {
+      status,
+      data: error_name
+        ? {
+            error_messages: [
+              {
+                error_name,
+                error_description: error_name,
+                ...(extras?.count !== undefined ? { count: extras.count } : {}),
+              },
+            ],
+          }
+        : {},
+    },
+  };
+}
 
 const room = (id: number, overrides: Partial<ServicePoint> = {}): ServicePoint => ({
   id,
@@ -124,6 +151,37 @@ describe('classifyManageHttpError', () => {
   it('maps other statuses to other', () => {
     expect(classifyManageHttpError({ response: { status: 500 } })).toBe('other');
     expect(classifyManageHttpError(null)).toBe('other');
+  });
+});
+
+describe('classifyArchiveError', () => {
+  it('blocks with count from room_has_open_visits', () => {
+    expect(classifyArchiveError(archiveErr(409, 'room_has_open_visits', { count: 3 }))).toEqual({
+      kind: 'blocked',
+      count: 3,
+    });
+  });
+
+  it('blocks with count null when room_has_open_visits has no count', () => {
+    expect(classifyArchiveError(archiveErr(409, 'room_has_open_visits'))).toEqual({
+      kind: 'blocked',
+      count: null,
+    });
+  });
+
+  it('maps 403 to access_lost', () => {
+    expect(classifyArchiveError(archiveErr(403, 'insufficient_permissions'))).toEqual({
+      kind: 'access_lost',
+    });
+  });
+
+  it('maps 404 to not_found', () => {
+    expect(classifyArchiveError(archiveErr(404))).toEqual({ kind: 'not_found' });
+  });
+
+  it('maps 500 and network failures to generic', () => {
+    expect(classifyArchiveError(archiveErr(500))).toEqual({ kind: 'generic' });
+    expect(classifyArchiveError(new Error('network'))).toEqual({ kind: 'generic' });
   });
 });
 
