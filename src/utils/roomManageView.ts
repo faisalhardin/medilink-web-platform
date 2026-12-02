@@ -1,6 +1,6 @@
 import type { ServicePoint } from '@models/servicePoint';
 import type { JourneyPoint } from '@models/journey';
-import { getApiErrorStatus } from '@utils/apiErrors';
+import { getApiErrorStatus, parseServicePointError } from '@utils/apiErrors';
 
 /** HTTP boundary classification for room-manage calls. */
 export type RoomManageErrorKind = 'access_lost' | 'room_not_found' | 'other';
@@ -22,6 +22,31 @@ export function classifyManageHttpError(error: unknown): RoomManageErrorKind {
   if (status === 403) return 'access_lost';
   if (status === 404) return 'room_not_found';
   return 'other';
+}
+
+/** Outcome of a failed archive DELETE for the confirm dialog. */
+export type ArchiveErrorOutcome =
+  | { kind: 'blocked'; count: number | null }
+  | { kind: 'access_lost' }
+  | { kind: 'not_found' }
+  | { kind: 'generic' };
+
+/**
+ * Map an archive call failure to dialog UI. `blocked.count` is null when the
+ * 409 item has no numeric count — the dialog still shows the open-visits message.
+ */
+export function classifyArchiveError(error: unknown): ArchiveErrorOutcome {
+  const parsed = parseServicePointError(error);
+  if (parsed?.name === 'room_has_open_visits') {
+    return {
+      kind: 'blocked',
+      count: typeof parsed.count === 'number' ? parsed.count : null,
+    };
+  }
+  const http = classifyManageHttpError(error);
+  if (http === 'access_lost') return { kind: 'access_lost' };
+  if (http === 'room_not_found') return { kind: 'not_found' };
+  return { kind: 'generic' };
 }
 
 /** Trim + case-fold a room name for comparison. */

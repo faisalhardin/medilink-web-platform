@@ -18,6 +18,7 @@ import type { ServicePoint } from '@models/servicePoint';
 import {
   buildColumnNameMap,
   buildRenameBody,
+  classifyArchiveError,
   classifyManageHttpError,
   isDuplicateRoomName,
   linkedColumnChips,
@@ -42,7 +43,9 @@ type ArchiveDialog =
       phase: 'confirm';
       room: ServicePoint;
       submitting: boolean;
-      blockedCount: number | null;
+      /** null = not blocked; count null = 409 without a numeric count */
+      openVisits: null | { count: number | null };
+      genericError: boolean;
     };
 
 const CHIP_LIMIT = 3;
@@ -252,42 +255,48 @@ export default function RoomsManageTab() {
     if (
       archiveDialog.phase !== 'confirm' ||
       archiveDialog.submitting ||
-      archiveDialog.blockedCount !== null
+      archiveDialog.openVisits !== null
     ) {
       return;
     }
     const roomId = archiveDialog.room.id;
-    setArchiveDialog({ ...archiveDialog, submitting: true });
+    setArchiveDialog({ ...archiveDialog, submitting: true, genericError: false });
     try {
-      await archiveServicePoint(roomId);
+      // 403/404 render as access-lost / not-found; skip the global toast for those.
+      await archiveServicePoint(roomId, { skipErrorReport: true });
       setArchiveDialog({ phase: 'closed' });
       await loadList();
     } catch (error) {
-      const parsed = parseServicePointError(error);
-      if (parsed?.name === 'room_has_open_visits') {
-        setArchiveDialog((prev) => {
-          if (prev.phase !== 'confirm') return prev;
-          return {
-            ...prev,
-            submitting: false,
-            blockedCount: typeof parsed.count === 'number' ? parsed.count : prev.blockedCount,
-          };
-        });
+      const outcome = classifyArchiveError(error);
+      if (outcome.kind === 'blocked') {
+        setArchiveDialog((prev) =>
+          prev.phase === 'confirm'
+            ? {
+                ...prev,
+                submitting: false,
+                openVisits: { count: outcome.count },
+                genericError: false,
+              }
+            : prev
+        );
         return;
       }
-      const kind = classifyManageHttpError(error);
-      if (kind === 'access_lost') {
+      if (outcome.kind === 'access_lost') {
         dispatch({ type: 'http_error', kind: 'access_lost' });
         setArchiveDialog({ phase: 'closed' });
         return;
       }
-      if (kind === 'room_not_found') {
+      if (outcome.kind === 'not_found') {
         dispatch({ type: 'http_error', kind: 'room_not_found', rooms });
         setArchiveDialog({ phase: 'closed' });
         await loadList();
         return;
       }
-      setArchiveDialog((prev) => (prev.phase === 'confirm' ? { ...prev, submitting: false } : prev));
+      setArchiveDialog((prev) =>
+        prev.phase === 'confirm'
+          ? { ...prev, submitting: false, genericError: true }
+          : prev
+      );
     }
   };
 
@@ -440,7 +449,8 @@ export default function RoomsManageTab() {
                               phase: 'confirm',
                               room,
                               submitting: false,
-                              blockedCount: null,
+                              openVisits: null,
+                              genericError: false,
                             })
                           }
                           className="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
@@ -474,10 +484,17 @@ export default function RoomsManageTab() {
               {t('servicePoint.archive_confirm', { name: archiveDialog.room.name })}
             </h2>
             <p className="mt-3 text-sm text-gray-600">{t('servicePoint.archive_links_note')}</p>
-            {archiveDialog.blockedCount !== null && (
+            {archiveDialog.openVisits !== null && (
               <p className="mt-3 text-sm text-red-800">
-                {t('servicePoint.archive_open_visits', { count: archiveDialog.blockedCount })}
+                {archiveDialog.openVisits.count === null
+                  ? t('servicePoint.archive_open_visits_unknown')
+                  : t('servicePoint.archive_open_visits', {
+                      count: archiveDialog.openVisits.count,
+                    })}
               </p>
+            )}
+            {archiveDialog.genericError && (
+              <p className="mt-3 text-sm text-red-800">{t('servicePoint.archive_failed')}</p>
             )}
             <div className="mt-6 flex justify-end gap-2">
               <button
@@ -488,7 +505,7 @@ export default function RoomsManageTab() {
               >
                 {t('servicePoint.cancel')}
               </button>
-              {archiveDialog.blockedCount === null && (
+              {archiveDialog.openVisits === null && (
                 <button
                   type="button"
                   onClick={() => void confirmArchive()}
