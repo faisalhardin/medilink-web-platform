@@ -27,8 +27,10 @@ import VisitFormComponent from "./VisitForm";
 import FilterBar, { FilterPresetToday } from "./FilterBar";
 import { formatDateTimeForAPI, formatDateTimeWithOffset } from "@utils/common";
 import { PATIENT_VISIT_UPDATED_EVENT } from "@utils/visitEvents";
+import { showErrorToast } from "@utils/toast";
 import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
 import { runVisitRoomMove, type VisitRoomPickerRequest } from "@utils/visitRoomMove";
+import { useTranslation } from "react-i18next";
 
 // Function to map PatientVisit to PatientVisitTask
 function mapPatientVisitsToTasks(visits: PatientVisit[]): PatientVisitTask[] {
@@ -62,6 +64,7 @@ function mapPatientVisitsToTasks(visits: PatientVisit[]): PatientVisitTask[] {
 
 
 function KanbanBoard() {
+  const { t } = useTranslation();
   const { boardID } = useParams<{ boardID: string }>();
   const [queryParams, setQueryParams] = useState<GetPatientVisitParam>({
     journey_board_id: boardID,
@@ -154,6 +157,8 @@ function KanbanBoard() {
   const [roomClearedVisitIds, setRoomClearedVisitIds] = useState<ReadonlySet<number>>(
     () => new Set()
   );
+  const dragPickerOpenRef = useRef(false);
+  const dragPickerSettledRef = useRef(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -181,7 +186,8 @@ function KanbanBoard() {
         onCancel: () => void;
       }
     ) => {
-      closeModal();
+      dragPickerSettledRef.current = false;
+      dragPickerOpenRef.current = true;
       openModal(
         <VisitRoomPickerModal
           embedded
@@ -189,13 +195,20 @@ function KanbanBoard() {
           hint={request.hint}
           onCancel={() => {
             closeModal();
-            request.onCancel();
           }}
           onConfirm={async (servicePointId) => {
             await request.onConfirm(servicePointId);
           }}
         />,
-        { onClose: request.onCancel, maxWidth: 'sm' }
+        {
+          onClose: () => {
+            dragPickerOpenRef.current = false;
+            if (!dragPickerSettledRef.current) {
+              request.onCancel();
+            }
+          },
+          maxWidth: 'sm',
+        }
       );
     },
     [closeModal, openModal]
@@ -581,17 +594,32 @@ function KanbanBoard() {
       }
 
       const restore = () => setTasks(localPrevTask);
+      const prevTask = localPrevTask[prevIndex];
+      const hadRoom = Boolean(prevTask?.service_point_name);
 
       void runVisitRoomMove(
         {
           visitId,
           journeyPointId: destinationId,
+          hadRoom,
         },
         {
-          onRestore: restore,
-          onCleared: () => flashRoomCleared(visitId),
-          onSuccess: () => {
-            closeModal();
+          onRestore: (opts) => {
+            restore();
+            if (opts?.showError) {
+              showErrorToast(t('journey.moveFailed'));
+            }
+            if (dragPickerOpenRef.current) {
+              dragPickerSettledRef.current = true;
+              closeModal();
+            }
+          },
+          onSuccess: ({ roomCleared }) => {
+            if (roomCleared) flashRoomCleared(visitId);
+            if (dragPickerOpenRef.current) {
+              dragPickerSettledRef.current = true;
+              closeModal();
+            }
             void fetchVisitsData();
           },
           openPicker: (request) => {

@@ -4,7 +4,7 @@ Goal: every board move records destination room (0 clear / 1 auto / >1 picker), 
 
 ## Automated
 
-- Vitest: `npx vitest --run roomMoveDecision apiErrors.servicePoint` → 26 passed
+- Vitest: `npx vitest --run visitRoomMove apiErrors.servicePoint` → 30 passed
 - Playwright board drive: `frontend/fe6-prove.mjs` (copy kept as `prove.mjs` here)
   - Board: Nindy Dental Care (`/journey-board/1`)
   - Columns: Registration (2 rooms), Tester (1), FE5 Extra Col (0)

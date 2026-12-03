@@ -11,7 +11,10 @@ import { VisitRoomPickerModal, type VisitRoomPickerHint } from './VisitRoomPicke
 import { runVisitRoomMove, type JourneyPointRoomItem } from '@utils/visitRoomMove';
 
 const selectClassName =
-  'w-full appearance-none rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 pr-9 text-sm font-medium text-gray-900 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60';
+  'h-9 w-full appearance-none rounded-full border border-[#D7E3F4] bg-white px-4 pr-9 text-sm text-[#0D1B2A] outline-none focus:border-[#0B57D0] focus:ring-4 focus:ring-[#0B57D0]/15 disabled:cursor-not-allowed disabled:bg-[#F4F8FF] disabled:text-[#8A97AB]';
+
+const primaryButtonClass =
+  'mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#0B57D0] px-4 text-sm font-semibold text-white hover:bg-[#0847B0] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0B57D0]/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface MoveVisitJourneyPointModalProps {
   visitId: number;
@@ -19,6 +22,8 @@ interface MoveVisitJourneyPointModalProps {
   currentJourneyPointId: Id;
   boards: JourneyBoard[];
   journeyPoints: JourneyPoint[];
+  /** True when the visit already has a room assigned. */
+  hadRoom?: boolean;
   onMoved: () => void;
 }
 
@@ -50,7 +55,7 @@ function DestinationSelect({
 }) {
   return (
     <label htmlFor={id} className="block">
-      <span className="mb-1 block text-xs font-medium text-gray-500">{label}</span>
+      <span className="mb-1 block text-[13px] font-medium text-[#3D4F6F]">{label}</span>
       <div className="relative">
         <select
           id={id}
@@ -62,7 +67,7 @@ function DestinationSelect({
           {children}
         </select>
         <ChevronDownIcon
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C6B80]"
           aria-hidden="true"
         />
       </div>
@@ -76,6 +81,7 @@ export function MoveVisitJourneyPointModal({
   currentJourneyPointId,
   boards,
   journeyPoints,
+  hadRoom = false,
   onMoved,
 }: MoveVisitJourneyPointModalProps) {
   const { t } = useTranslation();
@@ -153,24 +159,24 @@ export function MoveVisitJourneyPointModal({
           visitId,
           journeyPointId: selectedPointId,
           boardId: boardChanged ? selectedBoardId : undefined,
+          hadRoom,
         },
         {
-          onRestore: () => {
-            setPickerStep((step) => {
-              if (!step) {
-                showErrorToast(t('journey.moveFailed'));
-              }
-              return null;
-            });
+          onRestore: (opts) => {
+            setPickerStep(null);
+            if (opts?.showError) {
+              showErrorToast(t('journey.moveFailed'));
+            }
           },
-          onCleared: finishMove,
-          onSuccess: finishMove,
+          onSuccess: () => {
+            finishMove();
+          },
           openPicker: (request) => {
             setPickerStep({
               rooms: request.rooms,
               hint: request.hint,
               onConfirm: request.onConfirm,
-              onCancel: () => setPickerStep(null),
+              onCancel: request.onCancel,
             });
           },
         }
@@ -202,11 +208,11 @@ export function MoveVisitJourneyPointModal({
 
   return (
     <div className="w-full">
-      <h2 className="mb-4 text-center text-base font-semibold text-gray-900">
+      <h2 className="mb-4 text-xl font-semibold tracking-[-0.02em] text-[#0D1B2A]">
         {t('journey.moveVisit')}
       </h2>
 
-      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+      <p className="mb-2 text-[13px] font-medium text-[#3D4F6F]">
         {t('journey.selectDestination')}
       </p>
 
@@ -253,7 +259,7 @@ export function MoveVisitJourneyPointModal({
           void handleMove();
         }}
         disabled={!canMove}
-        className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+        className={primaryButtonClass}
       >
         {isSubmitting ? (
           <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">

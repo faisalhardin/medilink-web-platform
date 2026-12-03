@@ -286,6 +286,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                 currentJourneyPointId={patientVisit.journey_point_id}
                 boards={boards}
                 journeyPoints={boardJourneyPoints}
+                hadRoom={Boolean(patientVisit.service_point_name || patientVisit.service_point_id)}
                 onMoved={() => {
                     void loadVisit();
                 }}
