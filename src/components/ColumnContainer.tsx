@@ -2,7 +2,7 @@ import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import TrashIcon from "assets/icons/TrashIcon";
 import { Id } from "../types";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PlusIcon from "assets/icons/PlusIcon";
 import TaskCard from "./TaskCard";
 import { JourneyPoint, PatientVisitTask } from "@models/journey";
@@ -10,6 +10,17 @@ import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { t } from "i18next";
 import { getStorageUser } from "@utils/storage";
 import { canManageRooms } from "@utils/permissions";
+import { parseServicePointError } from "@utils/apiErrors";
+import {
+  notifyRoomLinksChanged,
+  subscribeRoomLinksChanged,
+} from "@utils/journeyPointRoomsCache";
+import {
+  getJourneyPointRooms,
+  listServicePoints,
+  putJourneyPointRooms,
+} from "@requests/servicePoint";
+import LinkSetDialog, { type LinkSetOption } from "@components/LinkSetDialog";
 
 interface Props {
   column: JourneyPoint;
@@ -22,6 +33,16 @@ interface Props {
   tasks: PatientVisitTask[];
 }
 
+type RoomsLinkDialog =
+  | { phase: "closed" }
+  | {
+      phase: "open";
+      options: LinkSetOption[];
+      selected: number[];
+      submitting: boolean;
+      error: "cross_board" | null;
+    };
+
 function ColumnContainer({
   column,
   deleteColumn,
@@ -33,11 +54,97 @@ function ColumnContainer({
 }: Props) {
   const [editMode, setEditMode] = useState(false);
   const [editValue, setEditValue] = useState(column.name);
+  const [linkedRooms, setLinkedRooms] = useState<{ id: number; name: string }[]>([]);
+  const [roomsLink, setRoomsLink] = useState<RoomsLinkDialog>({ phase: "closed" });
+  const pointShortId = String(column.id);
+  const canLoadLinks =
+    typeof column.id === "string" || (typeof column.id === "number" && column.id > 0);
 
   // Reset editValue when column name changes
   useEffect(() => {
     setEditValue(column.name);
   }, [column.name]);
+
+  const refreshLinkedRooms = useCallback(async () => {
+    if (!canLoadLinks) {
+      setLinkedRooms([]);
+      return;
+    }
+    try {
+      const result = await getJourneyPointRooms(pointShortId);
+      setLinkedRooms(result.items.map((item) => ({ id: item.id, name: item.name })));
+    } catch {
+      setLinkedRooms([]);
+    }
+  }, [canLoadLinks, pointShortId]);
+
+  useEffect(() => {
+    void refreshLinkedRooms();
+  }, [refreshLinkedRooms]);
+
+  useEffect(
+    () =>
+      subscribeRoomLinksChanged(() => {
+        void refreshLinkedRooms();
+      }),
+    [refreshLinkedRooms]
+  );
+
+  const openRoomsLink = async () => {
+    if (!canLoadLinks) return;
+    try {
+      const [rooms, linked] = await Promise.all([
+        listServicePoints({ board_id: column.board_id }),
+        getJourneyPointRooms(pointShortId),
+      ]);
+      setRoomsLink({
+        phase: "open",
+        options: rooms
+          .filter((room) => !room.archived)
+          .map((room) => ({ id: room.id, label: room.name })),
+        selected: linked.items.map((item) => item.id),
+        submitting: false,
+        error: null,
+      });
+    } catch {
+      setRoomsLink({
+        phase: "open",
+        options: [],
+        selected: [],
+        submitting: false,
+        error: null,
+      });
+    }
+  };
+
+  const closeRoomsLink = () => {
+    setRoomsLink((prev) =>
+      prev.phase === "open" && prev.submitting ? prev : { phase: "closed" }
+    );
+  };
+
+  const saveRoomsLink = async (selected: Array<string | number>) => {
+    if (roomsLink.phase !== "open") return;
+    const service_point_ids = selected.map(Number);
+    setRoomsLink({ ...roomsLink, submitting: true, error: null });
+    try {
+      await putJourneyPointRooms(pointShortId, service_point_ids);
+      setRoomsLink({ phase: "closed" });
+      notifyRoomLinksChanged(pointShortId);
+      await refreshLinkedRooms();
+    } catch (error) {
+      const parsed = parseServicePointError(error);
+      if (parsed?.name === "cross_board") {
+        setRoomsLink((prev) =>
+          prev.phase === "open" ? { ...prev, submitting: false, error: "cross_board" } : prev
+        );
+        return;
+      }
+      setRoomsLink((prev) =>
+        prev.phase === "open" ? { ...prev, submitting: false } : prev
+      );
+    }
+  };
   
   const tasksIds = useMemo(() => {
     return tasks.map((task) => task.id);
@@ -187,8 +294,17 @@ function ColumnContainer({
         <ColumnActionsMenu
           columnId={column.id}
           deleteColumn={deleteColumn}
+          onLinkRooms={() => void openRoomsLink()}
         />
       </div>
+
+      {linkedRooms.length > 0 && (
+        <div className="flex flex-nowrap gap-1 overflow-x-auto bg-blue-50/80 px-3 py-1.5">
+          {linkedRooms.map((room) => (
+            <LinkedRoomChip key={room.id} name={room.name} />
+          ))}
+        </div>
+      )}
 
       {/* Column task container */}
       <div className="flex flex-grow flex-col gap-3 p-4 overflow-x-hidden overflow-y-auto bg-gray-50">
@@ -237,16 +353,58 @@ function ColumnContainer({
           <span className="font-medium text-xs sm:text-sm">Add task</span>
         </div>
       )}
+
+      <LinkSetDialog
+        open={roomsLink.phase === "open"}
+        title={t("servicePoint.linkRoomsTitle")}
+        options={roomsLink.phase === "open" ? roomsLink.options : []}
+        initialSelected={roomsLink.phase === "open" ? roomsLink.selected : []}
+        submitting={roomsLink.phase === "open" ? roomsLink.submitting : false}
+        error={
+          roomsLink.phase === "open" && roomsLink.error === "cross_board"
+            ? t("servicePoint.errors.cross_board")
+            : null
+        }
+        onClose={closeRoomsLink}
+        onSave={(selected) => void saveRoomsLink(selected)}
+      />
     </div>
+  );
+}
+
+function LinkedRoomChip({ name }: { name: string }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <button
+      type="button"
+      title={name}
+      aria-label={name}
+      onClick={(event) => {
+        event.stopPropagation();
+        setExpanded((prev) => !prev);
+      }}
+      onBlur={() => setExpanded(false)}
+      className={`shrink-0 rounded bg-white/90 px-1.5 py-0.5 text-xs text-blue-800 outline-none ring-blue-400 focus-visible:ring-2 ${
+        expanded ? "whitespace-normal" : "max-w-[7rem] truncate whitespace-nowrap"
+      }`}
+    >
+      {name}
+    </button>
   );
 }
 
 interface ColumnActionsMenuProps {
   columnId: Id;
   deleteColumn: (id: Id) => void;
+  onLinkRooms: () => void;
 }
 
-const ColumnActionsMenu = ({ columnId, deleteColumn }: ColumnActionsMenuProps) => {
+const ColumnActionsMenu = ({
+  columnId,
+  deleteColumn,
+  onLinkRooms,
+}: ColumnActionsMenuProps) => {
   const canLinkRooms = canManageRooms(getStorageUser());
 
   return (
@@ -292,21 +450,18 @@ const ColumnActionsMenu = ({ columnId, deleteColumn }: ColumnActionsMenuProps) =
       >
         <div className="py-1">
           {canLinkRooms && (
-            <MenuItem disabled>
-              {({ disabled }) => (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  // FE-5: open column↔rooms link dialog (putJourneyPointRooms).
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                  className="block w-full px-4 py-2 text-left text-xs sm:text-sm font-normal text-gray-400 data-focus:bg-gray-50 data-focus:outline-hidden cursor-not-allowed"
-                >
-                  {t('journey.linkRooms')}
-                </button>
-              )}
+            <MenuItem>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onLinkRooms();
+                }}
+                className="block w-full px-4 py-2 text-left text-xs sm:text-sm font-normal text-gray-700 data-focus:bg-gray-50 data-focus:outline-hidden hover:bg-gray-50"
+              >
+                {t("journey.linkRooms")}
+              </button>
             </MenuItem>
           )}
           <MenuItem>
@@ -321,7 +476,7 @@ const ColumnActionsMenu = ({ columnId, deleteColumn }: ColumnActionsMenuProps) =
             >
               <div className="flex items-center gap-2">
                 <TrashIcon />
-                {t('journey.removeColumn')}
+                {t("journey.removeColumn")}
               </div>
             </button>
           </MenuItem>
