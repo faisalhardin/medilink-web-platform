@@ -7,6 +7,7 @@ import {
   classifyManageHttpError,
   isDuplicateRoomName,
   LINK_EDITOR_ROOMS_FETCH,
+  fetchJourneyPointRoomsForEditor,
   linkEditorCanSave,
   linkEditorOpenFromFetch,
   linkedColumnChips,
@@ -198,6 +199,15 @@ describe('link editor open / save', () => {
 
   it('picker open bypasses the chip cache', () => {
     expect(LINK_EDITOR_ROOMS_FETCH).toEqual({ fresh: true });
+  });
+
+  it('editor open path calls the fetcher with fresh: true', async () => {
+    const calls: Array<[string, { fresh?: boolean } | undefined]> = [];
+    await fetchJourneyPointRoomsForEditor('abc', async (id, opts) => {
+      calls.push([id, opts]);
+      return { items: [] };
+    });
+    expect(calls).toEqual([['abc', { fresh: true }]]);
   });
 });
 

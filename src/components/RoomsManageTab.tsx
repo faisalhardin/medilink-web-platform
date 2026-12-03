@@ -204,12 +204,25 @@ export default function RoomsManageTab() {
       selected: string[];
     } | null = null;
     try {
-      const points = await GetJourneyPoints(room.board_id);
+      // Fresh room read so a replace-set Save cannot overwrite another manager's links.
+      const [points, fresh] = await Promise.all([
+        GetJourneyPoints(room.board_id),
+        getServicePoint(room.id, { skipErrorReport: true }),
+      ]);
       loaded = {
         options: points.map((point) => ({ id: String(point.id), label: point.name })),
-        selected: [...room.journey_point_ids],
+        selected: [...fresh.journey_point_ids],
       };
-    } catch {
+    } catch (error) {
+      const kind = classifyManageHttpError(error);
+      if (kind === 'access_lost') {
+        dispatch({ type: 'http_error', kind: 'access_lost' });
+        return;
+      }
+      if (kind === 'room_not_found') {
+        dispatch({ type: 'http_error', kind: 'room_not_found', rooms });
+        return;
+      }
       loaded = null;
     }
     const open = linkEditorOpenFromFetch(loaded);

@@ -144,6 +144,17 @@ export type LinkEditorOpen =
  */
 export const LINK_EDITOR_ROOMS_FETCH = { fresh: true } as const;
 
+/** Editor open always bypasses the chip cache (replace-set safety). */
+export function fetchJourneyPointRoomsForEditor<T>(
+  pointShortId: string,
+  fetchRooms: (
+    id: string,
+    options?: { fresh?: boolean }
+  ) => Promise<T>
+): Promise<T> {
+  return fetchRooms(pointShortId, LINK_EDITOR_ROOMS_FETCH);
+}
+
 /**
  * Open outcome for Columns / Rooms link editors. A null fetch (network / 5xx)
  * must not become an empty replace-set the user can Save.

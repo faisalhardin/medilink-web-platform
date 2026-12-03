@@ -16,7 +16,7 @@ import {
 } from "@utils/journeyPointRoomsCache";
 import {
   classifyLinkSaveError,
-  LINK_EDITOR_ROOMS_FETCH,
+  fetchJourneyPointRoomsForEditor,
   linkEditorCanSave,
   linkEditorOpenFromFetch,
 } from "@utils/roomManageView";
@@ -105,7 +105,7 @@ function ColumnContainer({
     try {
       const [rooms, linked] = await Promise.all([
         listServicePoints({ board_id: column.board_id }),
-        getJourneyPointRooms(pointShortId, LINK_EDITOR_ROOMS_FETCH),
+        fetchJourneyPointRoomsForEditor(pointShortId, getJourneyPointRooms),
       ]);
       loaded = {
         options: rooms
@@ -320,7 +320,7 @@ function ColumnContainer({
       </div>
 
       {linkedRooms.length > 0 && (
-        <div className="flex flex-nowrap gap-1 overflow-x-auto bg-blue-50/80 px-3 py-1.5">
+        <div className="flex flex-wrap gap-1 bg-blue-50/80 px-3 py-1.5">
           {linkedRooms.map((room) => (
             <LinkedRoomChip key={room.id} name={room.name} />
           ))}
@@ -424,8 +424,10 @@ function LinkedRoomChip({ name }: { name: string }) {
       }}
       onFocus={() => setExpanded(true)}
       onBlur={() => setExpanded(false)}
-      className={`shrink-0 rounded bg-white/90 px-1.5 py-0.5 text-xs text-blue-800 outline-none ring-blue-400 focus-visible:ring-2 ${
-        expanded ? "whitespace-normal" : "max-w-[7rem] truncate whitespace-nowrap"
+      className={`rounded bg-white/90 px-1.5 py-0.5 text-xs text-blue-800 outline-none ring-blue-400 focus-visible:ring-2 ${
+        expanded
+          ? "max-w-full break-words whitespace-normal"
+          : "shrink-0 max-w-[7rem] truncate whitespace-nowrap"
       }`}
     >
       {name}
