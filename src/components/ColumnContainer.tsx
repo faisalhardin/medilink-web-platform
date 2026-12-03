@@ -36,6 +36,7 @@ interface Props {
   updateTask: (id: Id, content: string) => void;
   deleteTask: (id: Id) => void;
   tasks: PatientVisitTask[];
+  roomClearedVisitIds?: ReadonlySet<number>;
 }
 
 type RoomsLinkDialog =
@@ -57,6 +58,7 @@ function ColumnContainer({
   tasks,
   deleteTask,
   updateTask,
+  roomClearedVisitIds,
 }: Props) {
   const [editMode, setEditMode] = useState(false);
   const [editValue, setEditValue] = useState(column.name);
@@ -340,6 +342,9 @@ function ColumnContainer({
                 task={task}
                 deleteTask={deleteTask}
                 updateTask={updateTask}
+                roomClearedFlash={
+                  typeof task.id === 'number' && roomClearedVisitIds?.has(task.id)
+                }
               />)
               )}
           </SortableContext>

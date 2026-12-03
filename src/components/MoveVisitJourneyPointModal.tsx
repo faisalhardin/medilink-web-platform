@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { useModal } from 'context/ModalContext';
 import { JourneyBoard, JourneyPoint } from '@models/journey';
-import { UpdatePatientVisitPayload } from '@models/patient';
 import { GetJourneyPoints } from '@requests/journey';
-import { UpdatePatientVisit } from '@requests/patient';
 import { showErrorToast, showSuccessToast } from '@utils/toast';
 import { dispatchPatientVisitUpdated } from '@utils/visitEvents';
 import { Id } from 'types';
+import { VisitRoomPickerModal, type VisitRoomPickerHint } from './VisitRoomPickerModal';
+import { runVisitRoomMove, type JourneyPointRoomItem } from '@utils/visitRoomMove';
 
 const selectClassName =
   'w-full appearance-none rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 pr-9 text-sm font-medium text-gray-900 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60';
@@ -21,6 +21,13 @@ interface MoveVisitJourneyPointModalProps {
   journeyPoints: JourneyPoint[];
   onMoved: () => void;
 }
+
+type PickerStep = {
+  rooms: JourneyPointRoomItem[];
+  hint?: VisitRoomPickerHint;
+  onConfirm: (servicePointId: number) => Promise<void>;
+  onCancel: () => void;
+};
 
 function sortJourneyPoints(points: JourneyPoint[]): JourneyPoint[] {
   return [...points].sort((a, b) => a.position - b.position);
@@ -84,6 +91,7 @@ export function MoveVisitJourneyPointModal({
   );
   const [isLoadingPoints, setIsLoadingPoints] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pickerStep, setPickerStep] = useState<PickerStep | null>(null);
 
   const boardOptions = useMemo(() => {
     if (boards.some((board) => board.id === currentBoardId) || !currentBoardId) {
@@ -99,7 +107,15 @@ export function MoveVisitJourneyPointModal({
     selectedPointId !== '' &&
     (boardChanged || pointChanged) &&
     !isSubmitting &&
-    !isLoadingPoints;
+    !isLoadingPoints &&
+    pickerStep === null;
+
+  const finishMove = () => {
+    showSuccessToast(t('journey.moveSuccess'));
+    dispatchPatientVisitUpdated();
+    onMoved();
+    closeModal();
+  };
 
   const handleBoardChange = async (nextBoardId: number) => {
     setSelectedBoardId(nextBoardId);
@@ -132,24 +148,57 @@ export function MoveVisitJourneyPointModal({
 
     try {
       setIsSubmitting(true);
-      const payload: UpdatePatientVisitPayload = {
-        id: visitId,
-        journey_point_id: selectedPointId,
-      };
-      if (boardChanged) {
-        payload.board_id = selectedBoardId;
-      }
-      await UpdatePatientVisit(payload);
-      showSuccessToast(t('journey.moveSuccess'));
-      dispatchPatientVisitUpdated();
-      onMoved();
-      closeModal();
-    } catch {
-      showErrorToast(t('journey.moveFailed'));
+      await runVisitRoomMove(
+        {
+          visitId,
+          journeyPointId: selectedPointId,
+          boardId: boardChanged ? selectedBoardId : undefined,
+        },
+        {
+          onRestore: () => {
+            setPickerStep((step) => {
+              if (!step) {
+                showErrorToast(t('journey.moveFailed'));
+              }
+              return null;
+            });
+          },
+          onCleared: finishMove,
+          onSuccess: finishMove,
+          openPicker: (request) => {
+            setPickerStep({
+              rooms: request.rooms,
+              hint: request.hint,
+              onConfirm: request.onConfirm,
+              onCancel: () => setPickerStep(null),
+            });
+          },
+        }
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (pickerStep) {
+    return (
+      <VisitRoomPickerModal
+        embedded
+        rooms={pickerStep.rooms}
+        hint={pickerStep.hint}
+        submitting={isSubmitting}
+        onCancel={pickerStep.onCancel}
+        onConfirm={async (servicePointId) => {
+          setIsSubmitting(true);
+          try {
+            await pickerStep.onConfirm(servicePointId);
+          } finally {
+            setIsSubmitting(false);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className="w-full">

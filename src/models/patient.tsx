@@ -139,6 +139,7 @@ export interface UpdatePatientVisitPayload {
   id_mst_journey_board?: number;
   board_id?: number;
   journey_point_id?: string;
+  service_point_id?: number;
   product_cart?: CheckoutProduct[];
 }
 

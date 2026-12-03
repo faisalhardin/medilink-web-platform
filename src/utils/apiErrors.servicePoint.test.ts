@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isCallerHandledError,
   parseServicePointError,
+  shouldSkipVisitRoomMoveErrorReport,
   shouldSkipServicePointErrorReport,
   SERVICE_POINT_ERROR_NAMES,
 } from './apiErrors';
@@ -121,6 +122,25 @@ describe('parseServicePointError / shouldSkipServicePointErrorReport', () => {
     };
     expect(parseServicePointError(error)).toBeNull();
     expect(shouldSkipServicePointErrorReport(error)).toBe(false);
+  });
+});
+
+describe('shouldSkipVisitRoomMoveErrorReport', () => {
+  const visitPatch = (name: string) => ({
+    config: { url: '/v1/visit/7' },
+    response: {
+      status: 400,
+      data: { error_messages: [{ error_name: name, error_description: 'x' }] },
+    },
+  });
+
+  it('skips room move errors on visit PATCH', () => {
+    expect(shouldSkipVisitRoomMoveErrorReport(visitPatch('room_required'))).toBe(true);
+    expect(shouldSkipVisitRoomMoveErrorReport(visitPatch('room_not_in_column'))).toBe(true);
+  });
+
+  it('does not skip other visit errors', () => {
+    expect(shouldSkipVisitRoomMoveErrorReport(visitPatch('name_taken'))).toBe(false);
   });
 });
 

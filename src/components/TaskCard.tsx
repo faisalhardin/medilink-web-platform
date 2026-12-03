@@ -15,9 +15,10 @@ interface Props {
   task: PatientVisitTask;
   deleteTask: (id: Id) => void;
   updateTask: (id: Id, content: string) => void;
+  roomClearedFlash?: boolean;
 }
 
-function TaskCard({ task, deleteTask }: Props) {
+function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
   const [_, setMouseIsOver] = useState(false);
 
   const {
@@ -123,6 +124,19 @@ function TaskCard({ task, deleteTask }: Props) {
         <p className="text-xs text-gray-400 mt-1">
           {task.create_time ? formatDateTimeHHmm(task.create_time) : ''}
         </p>
+        {(roomClearedFlash || task.service_point_name) && (
+          <p
+            className={`mt-1 text-xs ${
+              roomClearedFlash
+                ? 'font-medium text-amber-700'
+                : 'text-gray-500'
+            }`}
+          >
+            {roomClearedFlash
+              ? t('servicePoint.room_cleared')
+              : task.service_point_name}
+          </p>
+        )}
       </div>
 
     </div>

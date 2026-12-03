@@ -19,7 +19,7 @@ import { SortableContext, arrayMove } from "@dnd-kit/sortable";
 import { createPortal } from "react-dom";
 import TaskCard from "./TaskCard";
 import { ArchiveJourneyPoint, CreateJourneyPoint, GetJourneyPoints, RenameJourneyPoint, UpdateJourneyPoint } from "@requests/journey";
-import { ArchiveVisit, ListVisitsByParams, UpdatePatientVisit } from "@requests/patient";
+import { ArchiveVisit, ListVisitsByParams } from "@requests/patient";
 import { useParams } from "react-router-dom";
 import { useModal } from "context/ModalContext";
 import React from "react";
@@ -27,6 +27,8 @@ import VisitFormComponent from "./VisitForm";
 import FilterBar, { FilterPresetToday } from "./FilterBar";
 import { formatDateTimeForAPI, formatDateTimeWithOffset } from "@utils/common";
 import { PATIENT_VISIT_UPDATED_EVENT } from "@utils/visitEvents";
+import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
+import { runVisitRoomMove, type VisitRoomPickerRequest } from "@utils/visitRoomMove";
 
 // Function to map PatientVisit to PatientVisitTask
 function mapPatientVisitsToTasks(visits: PatientVisit[]): PatientVisitTask[] {
@@ -69,7 +71,7 @@ function KanbanBoard() {
     offset: 0,
   } as GetPatientVisitParam);
 
-  const { openModal } = useModal();
+  const { openModal, closeModal } = useModal();
 
   const [columns, setColumns] = useState<JourneyPoint[]>([]);
   const [tasks, setTasks] = useState<PatientVisitTask[]>([]);
@@ -149,6 +151,9 @@ function KanbanBoard() {
   const [activeTask, setActiveTask] = useState<PatientVisitTask | null>(null);
 
   const [previousTasks, setPreviousTasks] = useState<PatientVisitTask[] | null>(null);
+  const [roomClearedVisitIds, setRoomClearedVisitIds] = useState<ReadonlySet<number>>(
+    () => new Set()
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -156,6 +161,43 @@ function KanbanBoard() {
         distance: 20,
       },
     })
+  );
+
+  const flashRoomCleared = useCallback((visitId: number) => {
+    setRoomClearedVisitIds((prev) => new Set(prev).add(visitId));
+    window.setTimeout(() => {
+      setRoomClearedVisitIds((prev) => {
+        const next = new Set(prev);
+        next.delete(visitId);
+        return next;
+      });
+    }, 4000);
+  }, []);
+
+  const openDragRoomPicker = useCallback(
+    (
+      request: VisitRoomPickerRequest & {
+        onConfirm: (servicePointId: number) => Promise<void>;
+        onCancel: () => void;
+      }
+    ) => {
+      openModal(
+        <VisitRoomPickerModal
+          rooms={request.rooms}
+          hint={request.hint}
+          onCancel={() => {
+            closeModal();
+            request.onCancel();
+          }}
+          onConfirm={async (servicePointId) => {
+            await request.onConfirm(servicePointId);
+            closeModal();
+          }}
+        />,
+        request.onCancel
+      );
+    },
+    [closeModal, openModal]
   );
 
   return (
@@ -197,6 +239,7 @@ function KanbanBoard() {
                         deleteTask={deleteTask}
                         updateTask={updateTask}
                         tasks={tasks.filter((task) => task.columnId === col.id)}
+                        roomClearedVisitIds={roomClearedVisitIds}
                       />
                     )
                   })}
@@ -345,6 +388,7 @@ function KanbanBoard() {
                   tasks={tasks.filter(
                     (task) => task.columnId === activeColumn.id
                   )}
+                  roomClearedVisitIds={roomClearedVisitIds}
                 />
               )}
               {activeTask && (
@@ -352,6 +396,10 @@ function KanbanBoard() {
                   task={activeTask}
                   deleteTask={deleteTask}
                   updateTask={updateTask}
+                  roomClearedFlash={
+                    typeof activeTask.id === 'number' &&
+                    roomClearedVisitIds.has(activeTask.id)
+                  }
                 />
               )}
             </DragOverlay>,
@@ -501,7 +549,6 @@ function KanbanBoard() {
   function onDragEnd(event: DragEndEvent) {
     setActiveColumn(null);
 
-
     const localPrevTask = previousTasks;
     setPreviousTasks(null);
     setActiveTask(null);
@@ -514,34 +561,43 @@ function KanbanBoard() {
 
     const isActiveATask = active.data.current?.type === "Task";
     if (isActiveATask && localPrevTask != null) {
+      const activeIndex = tasks.findIndex((t) => t.id === activeId);
+      const prevIndex = localPrevTask.findIndex((t) => t.id === activeId);
+      if (activeIndex < 0 || prevIndex < 0) return;
 
-      const handlerTask = () => {
-        const activeIndex = tasks.findIndex((t) => t.id === activeId);
-        const prevIndex = localPrevTask?.findIndex((t) => t.id === activeId);
+      const visitId = tasks[activeIndex].id;
+      const destinationId = String(tasks[activeIndex].columnId);
+      const sourceId = String(localPrevTask[prevIndex].columnId);
 
-        if (tasks[activeIndex].columnId === localPrevTask[prevIndex].columnId) {
-          setTasks(localPrevTask);
-          return;
-        };
-
-        try {
-          if (!(typeof tasks[activeIndex].id === 'number' && typeof tasks[activeIndex].columnId === 'string')) return;
-          UpdatePatientVisit({
-            id: tasks[activeIndex].id as number,
-            journey_point_id: tasks[activeIndex].columnId as string,
-          });
-
-        } catch (error) {
-          setTasks(localPrevTask);
-          return
-        }
+      if (destinationId === sourceId) {
+        setTasks(localPrevTask);
+        return;
       }
 
-      handlerTask();
+      if (typeof visitId !== 'number') {
+        setTasks(localPrevTask);
+        return;
+      }
 
+      const restore = () => setTasks(localPrevTask);
+
+      void runVisitRoomMove(
+        {
+          visitId,
+          journeyPointId: destinationId,
+        },
+        {
+          onRestore: restore,
+          onCleared: () => flashRoomCleared(visitId),
+          onSuccess: () => {
+            void fetchVisitsData();
+          },
+          openPicker: (request) => {
+            openDragRoomPicker(request);
+          },
+        }
+      );
     }
-
-
 
     const isActiveAColumn = active.data.current?.type === "Column";
     if (!isActiveAColumn || activeId === overId) return;

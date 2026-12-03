@@ -113,6 +113,23 @@ export function shouldSkipServicePointErrorReport(error: unknown): boolean {
   return isServicePointRequestUrl(error) && parseServicePointError(error) !== null;
 }
 
+function isPatientVisitPatchUrl(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const cfg = (error as AxiosErrorLike).config;
+  const raw = `${cfg?.baseURL ?? ''}${cfg?.url ?? ''}`;
+  const path = raw.replace(/^https?:\/\/[^/]+/i, '');
+  return /\/v1\/visit\/\d+(?:\/|$|\?)/.test(path);
+}
+
+/** Room move errors on visit PATCH are shown in the picker or handled with snap-back. */
+export function shouldSkipVisitRoomMoveErrorReport(error: unknown): boolean {
+  if (!isPatientVisitPatchUrl(error)) return false;
+  const parsed = parseServicePointError(error);
+  return (
+  parsed?.name === 'room_required' || parsed?.name === 'room_not_in_column'
+  );
+}
+
 /**
  * The caller set `skipErrorReport` and handles 403/404 in its own UI (access-lost
  * panel, not-found notice), so the global toast would be a duplicate. Every other
