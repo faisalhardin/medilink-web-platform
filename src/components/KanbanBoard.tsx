@@ -181,6 +181,7 @@ function KanbanBoard() {
         onCancel: () => void;
       }
     ) => {
+      closeModal();
       openModal(
         <VisitRoomPickerModal
           rooms={request.rooms}
@@ -191,7 +192,6 @@ function KanbanBoard() {
           }}
           onConfirm={async (servicePointId) => {
             await request.onConfirm(servicePointId);
-            closeModal();
           }}
         />,
         request.onCancel
@@ -590,6 +590,7 @@ function KanbanBoard() {
           onRestore: restore,
           onCleared: () => flashRoomCleared(visitId),
           onSuccess: () => {
+            closeModal();
             void fetchVisitsData();
           },
           openPicker: (request) => {
