@@ -10,6 +10,10 @@ import type {
 } from '@models/servicePoint';
 import { canManageRooms } from '@utils/permissions';
 import { getStorageUser } from '@utils/storage';
+import {
+  getCachedJourneyPointRooms,
+  setCachedJourneyPointRooms,
+} from '@utils/journeyPointRoomsCache';
 
 function data<T>(response: { data: { data: T } }): T {
   return response.data.data;
@@ -126,9 +130,14 @@ export async function putJourneyPointRooms(
 export async function getJourneyPointRooms(
   pointShortId: string
 ): Promise<JourneyPointRooms> {
+  const hit = getCachedJourneyPointRooms(pointShortId);
+  if (hit) return hit;
+
   const response = await authedClient.get(
     `${JOURNEY_URL_PATH}/point/${pointShortId}/service-points`,
     { withCredentials: true }
   );
-  return data(response);
+  const value = data<JourneyPointRooms>(response);
+  setCachedJourneyPointRooms(pointShortId, value);
+  return value;
 }

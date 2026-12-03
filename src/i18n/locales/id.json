@@ -769,10 +769,15 @@
     "emptyCreate": "Tambah ruangan pertama",
     "columnsMore": "+{{count}}",
     "columnsLess": "Tampilkan lebih sedikit",
+    "linkColumnsAction": "Kolom",
+    "linkColumnsTitle": "Tautkan kolom",
+    "linkRoomsTitle": "Tautkan ruangan",
+    "linkEmpty": "Tidak ada yang bisa ditautkan di papan ini.",
     "errors": {
       "name_required": "Nama ruangan wajib diisi.",
       "name_taken": "Ruangan dengan nama ini sudah ada.",
-      "clearing": "Ruangan ini sedang dibersihkan. Coba lagi sebentar."
+      "clearing": "Ruangan ini sedang dibersihkan. Coba lagi sebentar.",
+      "cross_board": "Ruangan dan kolom harus berada di papan yang sama."
     }
   }
 }

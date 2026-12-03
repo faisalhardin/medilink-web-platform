@@ -326,10 +326,15 @@
     "emptyCreate": "Add your first room",
     "columnsMore": "+{{count}}",
     "columnsLess": "Show less",
+    "linkColumnsAction": "Columns",
+    "linkColumnsTitle": "Link columns",
+    "linkRoomsTitle": "Link rooms",
+    "linkEmpty": "Nothing to link on this board.",
     "errors": {
       "name_required": "Room name is required.",
       "name_taken": "A room with this name already exists.",
-      "clearing": "This room is being cleared. Try again shortly."
+      "clearing": "This room is being cleared. Try again shortly.",
+      "cross_board": "Room and column must belong to the same board."
     }
   },
   "staff": {
