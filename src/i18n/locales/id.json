@@ -773,6 +773,8 @@
     "linkColumnsTitle": "Tautkan kolom",
     "linkRoomsTitle": "Tautkan ruangan",
     "linkEmpty": "Tidak ada yang bisa ditautkan di papan ini.",
+    "linkLoadFailed": "Gagal memuat tautan. Coba lagi.",
+    "linkSaveFailed": "Gagal menyimpan tautan. Coba lagi.",
     "errors": {
       "name_required": "Nama ruangan wajib diisi.",
       "name_taken": "Ruangan dengan nama ini sudah ada.",

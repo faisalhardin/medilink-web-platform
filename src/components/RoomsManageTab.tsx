@@ -22,8 +22,11 @@ import {
   buildColumnNameMap,
   buildRenameBody,
   classifyArchiveError,
+  classifyLinkSaveError,
   classifyManageHttpError,
   isDuplicateRoomName,
+  linkEditorCanSave,
+  linkEditorOpenFromFetch,
   linkedColumnChips,
   parseRoomQuery,
   reduceRoomManageView,
@@ -59,7 +62,8 @@ type ColumnsLinkDialog =
       options: LinkSetOption[];
       selected: string[];
       submitting: boolean;
-      error: 'cross_board' | null;
+      loadFailed: boolean;
+      error: 'cross_board' | 'load_failed' | 'generic' | null;
     };
 
 const CHIP_LIMIT = 3;
@@ -195,27 +199,41 @@ export default function RoomsManageTab() {
   const rooms = view.status === 'ready' ? view.rooms : [];
 
   const openColumnsLink = async (room: ServicePoint) => {
+    let loaded: {
+      options: LinkSetOption[];
+      selected: string[];
+    } | null = null;
     try {
       const points = await GetJourneyPoints(room.board_id);
-      setColumnsLink({
-        phase: 'open',
-        room,
+      loaded = {
         options: points.map((point) => ({ id: String(point.id), label: point.name })),
         selected: [...room.journey_point_ids],
-        submitting: false,
-        error: null,
-      });
+      };
     } catch {
-      // Board columns failed to load; still open with empty options so the user sees the empty state.
+      loaded = null;
+    }
+    const open = linkEditorOpenFromFetch(loaded);
+    if (open.status === 'load_failed') {
       setColumnsLink({
         phase: 'open',
         room,
         options: [],
         selected: [...room.journey_point_ids],
         submitting: false,
-        error: null,
+        loadFailed: true,
+        error: 'load_failed',
       });
+      return;
     }
+    setColumnsLink({
+      phase: 'open',
+      room,
+      options: open.options,
+      selected: open.selected.map(String),
+      submitting: false,
+      loadFailed: false,
+      error: null,
+    });
   };
 
   const closeColumnsLink = () => {
@@ -225,30 +243,25 @@ export default function RoomsManageTab() {
   };
 
   const saveColumnsLink = async (selected: Array<string | number>) => {
-    if (columnsLink.phase !== 'open') return;
+    if (columnsLink.phase !== 'open' || columnsLink.loadFailed) return;
     const journey_point_ids = selected.map(String);
     setColumnsLink({ ...columnsLink, submitting: true, error: null });
     try {
       await putRoomJourneyPoints(columnsLink.room.id, journey_point_ids);
       setColumnsLink({ phase: 'closed' });
+      // Subscriber reloads the room list; do not call loadList again.
       notifyRoomLinksChanged();
-      await loadList();
     } catch (error) {
-      const parsed = parseServicePointError(error);
-      if (parsed?.name === 'cross_board') {
-        setColumnsLink((prev) =>
-          prev.phase === 'open' ? { ...prev, submitting: false, error: 'cross_board' } : prev
-        );
-        return;
-      }
-      const kind = classifyManageHttpError(error);
+      const kind = classifyLinkSaveError(error);
       if (kind === 'access_lost') {
         dispatch({ type: 'http_error', kind: 'access_lost' });
         setColumnsLink({ phase: 'closed' });
         return;
       }
       setColumnsLink((prev) =>
-        prev.phase === 'open' ? { ...prev, submitting: false } : prev
+        prev.phase === 'open'
+          ? { ...prev, submitting: false, error: kind }
+          : prev
       );
     }
   };
@@ -611,10 +624,27 @@ export default function RoomsManageTab() {
         options={columnsLink.phase === 'open' ? columnsLink.options : []}
         initialSelected={columnsLink.phase === 'open' ? columnsLink.selected : []}
         submitting={columnsLink.phase === 'open' ? columnsLink.submitting : false}
+        saveDisabled={
+          columnsLink.phase === 'open' &&
+          !linkEditorCanSave(
+            columnsLink.loadFailed
+              ? { status: 'load_failed' }
+              : {
+                  status: 'ready',
+                  options: columnsLink.options,
+                  selected: columnsLink.selected,
+                },
+            columnsLink.submitting
+          )
+        }
         error={
-          columnsLink.phase === 'open' && columnsLink.error === 'cross_board'
-            ? t('servicePoint.errors.cross_board')
-            : null
+          columnsLink.phase !== 'open' || columnsLink.error == null
+            ? null
+            : columnsLink.error === 'cross_board'
+              ? t('servicePoint.errors.cross_board')
+              : columnsLink.error === 'load_failed'
+                ? t('servicePoint.linkLoadFailed')
+                : t('servicePoint.linkSaveFailed')
         }
         onClose={closeColumnsLink}
         onSave={(selected) => void saveColumnsLink(selected)}

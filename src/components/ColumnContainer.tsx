@@ -10,11 +10,16 @@ import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { t } from "i18next";
 import { getStorageUser } from "@utils/storage";
 import { canManageRooms } from "@utils/permissions";
-import { parseServicePointError } from "@utils/apiErrors";
 import {
   notifyRoomLinksChanged,
   subscribeRoomLinksChanged,
 } from "@utils/journeyPointRoomsCache";
+import {
+  classifyLinkSaveError,
+  LINK_EDITOR_ROOMS_FETCH,
+  linkEditorCanSave,
+  linkEditorOpenFromFetch,
+} from "@utils/roomManageView";
 import {
   getJourneyPointRooms,
   listServicePoints,
@@ -40,7 +45,8 @@ type RoomsLinkDialog =
       options: LinkSetOption[];
       selected: number[];
       submitting: boolean;
-      error: "cross_board" | null;
+      loadFailed: boolean;
+      error: "cross_board" | "load_failed" | "generic" | null;
     };
 
 function ColumnContainer({
@@ -92,29 +98,44 @@ function ColumnContainer({
 
   const openRoomsLink = async () => {
     if (!canLoadLinks) return;
+    let loaded: {
+      options: LinkSetOption[];
+      selected: number[];
+    } | null = null;
     try {
       const [rooms, linked] = await Promise.all([
         listServicePoints({ board_id: column.board_id }),
-        getJourneyPointRooms(pointShortId),
+        getJourneyPointRooms(pointShortId, LINK_EDITOR_ROOMS_FETCH),
       ]);
-      setRoomsLink({
-        phase: "open",
+      loaded = {
         options: rooms
           .filter((room) => !room.archived)
           .map((room) => ({ id: room.id, label: room.name })),
         selected: linked.items.map((item) => item.id),
-        submitting: false,
-        error: null,
-      });
+      };
     } catch {
+      loaded = null;
+    }
+    const open = linkEditorOpenFromFetch(loaded);
+    if (open.status === "load_failed") {
       setRoomsLink({
         phase: "open",
         options: [],
         selected: [],
         submitting: false,
-        error: null,
+        loadFailed: true,
+        error: "load_failed",
       });
+      return;
     }
+    setRoomsLink({
+      phase: "open",
+      options: open.options,
+      selected: open.selected.map(Number),
+      submitting: false,
+      loadFailed: false,
+      error: null,
+    });
   };
 
   const closeRoomsLink = () => {
@@ -124,24 +145,24 @@ function ColumnContainer({
   };
 
   const saveRoomsLink = async (selected: Array<string | number>) => {
-    if (roomsLink.phase !== "open") return;
+    if (roomsLink.phase !== "open" || roomsLink.loadFailed) return;
     const service_point_ids = selected.map(Number);
     setRoomsLink({ ...roomsLink, submitting: true, error: null });
     try {
       await putJourneyPointRooms(pointShortId, service_point_ids);
       setRoomsLink({ phase: "closed" });
+      // Subscriber refreshes chips; do not call refreshLinkedRooms again.
       notifyRoomLinksChanged(pointShortId);
-      await refreshLinkedRooms();
     } catch (error) {
-      const parsed = parseServicePointError(error);
-      if (parsed?.name === "cross_board") {
-        setRoomsLink((prev) =>
-          prev.phase === "open" ? { ...prev, submitting: false, error: "cross_board" } : prev
-        );
-        return;
-      }
+      const kind = classifyLinkSaveError(error);
       setRoomsLink((prev) =>
-        prev.phase === "open" ? { ...prev, submitting: false } : prev
+        prev.phase === "open"
+          ? {
+              ...prev,
+              submitting: false,
+              error: kind === "access_lost" ? "generic" : kind,
+            }
+          : prev
       );
     }
   };
@@ -360,10 +381,27 @@ function ColumnContainer({
         options={roomsLink.phase === "open" ? roomsLink.options : []}
         initialSelected={roomsLink.phase === "open" ? roomsLink.selected : []}
         submitting={roomsLink.phase === "open" ? roomsLink.submitting : false}
+        saveDisabled={
+          roomsLink.phase === "open" &&
+          !linkEditorCanSave(
+            roomsLink.loadFailed
+              ? { status: "load_failed" }
+              : {
+                  status: "ready",
+                  options: roomsLink.options,
+                  selected: roomsLink.selected,
+                },
+            roomsLink.submitting
+          )
+        }
         error={
-          roomsLink.phase === "open" && roomsLink.error === "cross_board"
-            ? t("servicePoint.errors.cross_board")
-            : null
+          roomsLink.phase !== "open" || roomsLink.error == null
+            ? null
+            : roomsLink.error === "cross_board"
+              ? t("servicePoint.errors.cross_board")
+              : roomsLink.error === "load_failed"
+                ? t("servicePoint.linkLoadFailed")
+                : t("servicePoint.linkSaveFailed")
         }
         onClose={closeRoomsLink}
         onSave={(selected) => void saveRoomsLink(selected)}
@@ -384,6 +422,7 @@ function LinkedRoomChip({ name }: { name: string }) {
         event.stopPropagation();
         setExpanded((prev) => !prev);
       }}
+      onFocus={() => setExpanded(true)}
       onBlur={() => setExpanded(false)}
       className={`shrink-0 rounded bg-white/90 px-1.5 py-0.5 text-xs text-blue-800 outline-none ring-blue-400 focus-visible:ring-2 ${
         expanded ? "whitespace-normal" : "max-w-[7rem] truncate whitespace-nowrap"

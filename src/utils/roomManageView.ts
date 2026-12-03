@@ -127,6 +127,59 @@ export function parseRoomQuery(value: string | null): number | null {
   return id;
 }
 
+/** Options + selection for the room↔column link dialog after a fetch. */
+export type LinkEditorOption = { id: string | number; label: string };
+
+export type LinkEditorOpen =
+  | {
+      status: 'ready';
+      options: LinkEditorOption[];
+      selected: Array<string | number>;
+    }
+  | { status: 'load_failed' };
+
+/**
+ * Pass to getJourneyPointRooms when opening the column Rooms editor.
+ * Chip display may use the cache; the replace-set picker must not.
+ */
+export const LINK_EDITOR_ROOMS_FETCH = { fresh: true } as const;
+
+/**
+ * Open outcome for Columns / Rooms link editors. A null fetch (network / 5xx)
+ * must not become an empty replace-set the user can Save.
+ */
+export function linkEditorOpenFromFetch(
+  loaded: {
+    options: LinkEditorOption[];
+    selected: Array<string | number>;
+  } | null
+): LinkEditorOpen {
+  if (loaded == null) return { status: 'load_failed' };
+  return {
+    status: 'ready',
+    options: loaded.options,
+    selected: loaded.selected,
+  };
+}
+
+export type LinkSaveErrorKind = 'cross_board' | 'access_lost' | 'generic';
+
+/** Map a failed link PUT to inline dialog UI (or access-lost on the room tab). */
+export function classifyLinkSaveError(error: unknown): LinkSaveErrorKind {
+  const parsed = parseServicePointError(error);
+  if (parsed?.name === 'cross_board') return 'cross_board';
+  if (classifyManageHttpError(error) === 'access_lost') return 'access_lost';
+  return 'generic';
+}
+
+/** Save is only allowed when options loaded and the request is not in flight. */
+export function linkEditorCanSave(
+  open: LinkEditorOpen,
+  submitting: boolean
+): boolean {
+  return open.status === 'ready' && !submitting;
+}
+
 function roomsFrom(state: RoomManageView, fallback: ServicePoint[] = []): ServicePoint[] {
   return state.status === 'ready' ? state.rooms : fallback;
 }

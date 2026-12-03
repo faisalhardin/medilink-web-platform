@@ -128,10 +128,15 @@ export async function putJourneyPointRooms(
 }
 
 export async function getJourneyPointRooms(
-  pointShortId: string
+  pointShortId: string,
+  options?: { fresh?: boolean }
 ): Promise<JourneyPointRooms> {
-  const hit = getCachedJourneyPointRooms(pointShortId);
-  if (hit) return hit;
+  // Editor opens must bypass the cache so a replace-set save cannot overwrite
+  // another manager's change with a stale selection.
+  if (!options?.fresh) {
+    const hit = getCachedJourneyPointRooms(pointShortId);
+    if (hit) return hit;
+  }
 
   const response = await authedClient.get(
     `${JOURNEY_URL_PATH}/point/${pointShortId}/service-points`,

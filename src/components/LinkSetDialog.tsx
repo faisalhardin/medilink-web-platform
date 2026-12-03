@@ -9,6 +9,8 @@ type Props = {
   options: LinkSetOption[];
   initialSelected: Array<string | number>;
   submitting: boolean;
+  /** When true, Save is disabled (e.g. load failed — avoid empty replace-set). */
+  saveDisabled?: boolean;
   error: string | null;
   onClose: () => void;
   onSave: (selected: Array<string | number>) => void;
@@ -28,14 +30,15 @@ export default function LinkSetDialog({
   options,
   initialSelected,
   submitting,
+  saveDisabled = false,
   error,
   onClose,
   onSave,
 }: Props) {
   const { t } = useTranslation();
   const titleId = useId();
-  const listId = useId();
   const [selected, setSelected] = useState<Array<string | number>>(initialSelected);
+  const cannotSave = submitting || saveDisabled;
 
   useEffect(() => {
     if (open) setSelected(initialSelected);
@@ -81,34 +84,36 @@ export default function LinkSetDialog({
         <h2 id={titleId} className="text-lg font-semibold text-gray-900">
           {title}
         </h2>
-        <ul
-          id={listId}
-          role="listbox"
-          aria-multiselectable="true"
-          className="mt-4 max-h-64 list-none space-y-1 overflow-y-auto rounded-md border border-gray-200 p-2"
+        <fieldset
+          disabled={cannotSave}
+          className="mt-4 max-h-64 overflow-y-auto rounded-md border border-gray-200 p-2 disabled:opacity-60"
         >
+          <legend className="sr-only">{title}</legend>
           {options.length === 0 ? (
-            <li className="px-2 py-1.5 text-sm text-gray-500">{t('servicePoint.linkEmpty')}</li>
+            !saveDisabled && (
+              <p className="px-2 py-1.5 text-sm text-gray-500">{t('servicePoint.linkEmpty')}</p>
+            )
           ) : (
-            options.map((option) => {
-              const checked = selected.some((x) => sameId(x, option.id));
-              return (
-                <li key={String(option.id)} role="option" aria-selected={checked}>
-                  <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-900 hover:bg-gray-50 focus-within:bg-gray-50">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500"
-                      checked={checked}
-                      disabled={submitting}
-                      onChange={() => toggle(option.id)}
-                    />
-                    <span>{option.label}</span>
-                  </label>
-                </li>
-              );
-            })
+            <ul className="list-none space-y-1">
+              {options.map((option) => {
+                const checked = selected.some((x) => sameId(x, option.id));
+                return (
+                  <li key={String(option.id)}>
+                    <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-900 hover:bg-gray-50 focus-within:bg-gray-50">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500"
+                        checked={checked}
+                        onChange={() => toggle(option.id)}
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </ul>
+        </fieldset>
         {error && <p className="mt-3 text-sm text-red-800">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
           <button
@@ -121,7 +126,7 @@ export default function LinkSetDialog({
           </button>
           <button
             type="button"
-            disabled={submitting}
+            disabled={cannotSave}
             onClick={() => onSave(selected)}
             className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >

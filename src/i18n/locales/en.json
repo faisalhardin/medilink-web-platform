@@ -330,6 +330,8 @@
     "linkColumnsTitle": "Link columns",
     "linkRoomsTitle": "Link rooms",
     "linkEmpty": "Nothing to link on this board.",
+    "linkLoadFailed": "Could not load links. Try again.",
+    "linkSaveFailed": "Could not save links. Try again.",
     "errors": {
       "name_required": "Room name is required.",
       "name_taken": "A room with this name already exists.",
