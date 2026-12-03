@@ -3,8 +3,13 @@ import {
   buildColumnNameMap,
   buildRenameBody,
   classifyArchiveError,
+  classifyLinkSaveError,
   classifyManageHttpError,
   isDuplicateRoomName,
+  LINK_EDITOR_ROOMS_FETCH,
+  fetchJourneyPointRoomsForEditor,
+  linkEditorCanSave,
+  linkEditorOpenFromFetch,
   linkedColumnChips,
   parseRoomQuery,
   reduceRoomManageView,
@@ -151,6 +156,58 @@ describe('classifyManageHttpError', () => {
   it('maps other statuses to other', () => {
     expect(classifyManageHttpError({ response: { status: 500 } })).toBe('other');
     expect(classifyManageHttpError(null)).toBe('other');
+  });
+});
+
+describe('link editor open / save', () => {
+  it('load failure disables Save (no empty replace-set PUT)', () => {
+    const open = linkEditorOpenFromFetch(null);
+    expect(open).toEqual({ status: 'load_failed' });
+    expect(linkEditorCanSave(open, false)).toBe(false);
+  });
+
+  it('ready options allow Save until submitting', () => {
+    const open = linkEditorOpenFromFetch({
+      options: [{ id: 1, label: 'Room A' }],
+      selected: [1],
+    });
+    expect(open.status).toBe('ready');
+    expect(linkEditorCanSave(open, false)).toBe(true);
+    expect(linkEditorCanSave(open, true)).toBe(false);
+  });
+
+  it('cross_board stays inline', () => {
+    expect(
+      classifyLinkSaveError({
+        config: { url: ARCHIVE_URL },
+        response: {
+          status: 409,
+          data: {
+            error_messages: [
+              { error_name: 'cross_board', error_description: 'cross_board' },
+            ],
+          },
+        },
+      })
+    ).toBe('cross_board');
+  });
+
+  it('5xx / network maps to generic inline error', () => {
+    expect(classifyLinkSaveError({ response: { status: 500 } })).toBe('generic');
+    expect(classifyLinkSaveError(new Error('network'))).toBe('generic');
+  });
+
+  it('picker open bypasses the chip cache', () => {
+    expect(LINK_EDITOR_ROOMS_FETCH).toEqual({ fresh: true });
+  });
+
+  it('editor open path calls the fetcher with fresh: true', async () => {
+    const calls: Array<[string, { fresh?: boolean } | undefined]> = [];
+    await fetchJourneyPointRoomsForEditor('abc', async (id, opts) => {
+      calls.push([id, opts]);
+      return { items: [] };
+    });
+    expect(calls).toEqual([['abc', { fresh: true }]]);
   });
 });
 

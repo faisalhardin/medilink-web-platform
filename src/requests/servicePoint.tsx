@@ -10,6 +10,10 @@ import type {
 } from '@models/servicePoint';
 import { canManageRooms } from '@utils/permissions';
 import { getStorageUser } from '@utils/storage';
+import {
+  getCachedJourneyPointRooms,
+  setCachedJourneyPointRooms,
+} from '@utils/journeyPointRoomsCache';
 
 function data<T>(response: { data: { data: T } }): T {
   return response.data.data;
@@ -124,11 +128,21 @@ export async function putJourneyPointRooms(
 }
 
 export async function getJourneyPointRooms(
-  pointShortId: string
+  pointShortId: string,
+  options?: { fresh?: boolean }
 ): Promise<JourneyPointRooms> {
+  // Editor opens must bypass the cache so a replace-set save cannot overwrite
+  // another manager's change with a stale selection.
+  if (!options?.fresh) {
+    const hit = getCachedJourneyPointRooms(pointShortId);
+    if (hit) return hit;
+  }
+
   const response = await authedClient.get(
     `${JOURNEY_URL_PATH}/point/${pointShortId}/service-points`,
     { withCredentials: true }
   );
-  return data(response);
+  const value = data<JourneyPointRooms>(response);
+  setCachedJourneyPointRooms(pointShortId, value);
+  return value;
 }

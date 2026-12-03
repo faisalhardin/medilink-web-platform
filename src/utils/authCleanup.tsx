@@ -1,4 +1,5 @@
 import { JWT_TOKEN_KEY, MEDILINK_USER, REFRESH_TOKEN } from "constants/constants";
+import { invalidateJourneyPointRoomsCache } from "@utils/journeyPointRoomsCache";
 
 /**
  * Comprehensive function to clean all authentication-related storage
@@ -59,6 +60,8 @@ export const cleanSpecificAuthStorage = (): void => {
         sessionStorage.removeItem(JWT_TOKEN_KEY);
         sessionStorage.removeItem(MEDILINK_USER);
         sessionStorage.removeItem(REFRESH_TOKEN);
+        // Module-level picker cache survives SPA logout otherwise.
+        invalidateJourneyPointRoomsCache();
 
     } catch (error) {
         console.error("Error cleaning specific authentication storage:", error);
