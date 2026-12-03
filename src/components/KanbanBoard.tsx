@@ -184,6 +184,7 @@ function KanbanBoard() {
       closeModal();
       openModal(
         <VisitRoomPickerModal
+          embedded
           rooms={request.rooms}
           hint={request.hint}
           onCancel={() => {
@@ -194,7 +195,7 @@ function KanbanBoard() {
             await request.onConfirm(servicePointId);
           }}
         />,
-        request.onCancel
+        { onClose: request.onCancel, maxWidth: 'sm' }
       );
     },
     [closeModal, openModal]
