@@ -116,4 +116,49 @@ describe('createDragRoomPickerController', () => {
     await expect(first).resolves.toBe(true);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('onConfirm mid-save open: second confirm blocked; refresh can confirm once', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const onConfirm2 = vi.fn(async () => undefined);
+    const onCancel2 = vi.fn();
+    const ctrl = createDragRoomPickerController();
+
+    ctrl.open({
+      rooms,
+      onConfirm: async () => {
+        // Mimic room_not_in_column: refresh picker while Save is still awaiting.
+        ctrl.open({
+          rooms: rooms.slice(0, 1),
+          hint: 'room_not_in_column',
+          onConfirm: onConfirm2,
+          onCancel: onCancel2,
+        });
+        await gate;
+      },
+      onCancel: vi.fn(),
+    });
+
+    const first = ctrl.confirm(1);
+    await vi.waitFor(() => {
+      expect(ctrl.getRequest()?.hint).toBe('room_not_in_column');
+    });
+
+    // Without a submit token, open() used to clear submitting and allow this.
+    await expect(ctrl.confirm(2)).resolves.toBe(false);
+    expect(onConfirm2).not.toHaveBeenCalled();
+
+    release();
+    await expect(first).resolves.toBe(true);
+
+    await expect(ctrl.confirm(1)).resolves.toBe(true);
+    expect(onConfirm2).toHaveBeenCalledTimes(1);
+    expect(onCancel2).not.toHaveBeenCalled();
+
+    ctrl.settle();
+    await expect(ctrl.confirm(1)).resolves.toBe(false);
+    expect(onConfirm2).toHaveBeenCalledTimes(1);
+  });
 });

@@ -13,6 +13,7 @@ export function createDragRoomPickerController() {
   let request: DragRoomPickerRequest | null = null;
   let settled = false;
   let submitting = false;
+  let submitToken = 0;
 
   return {
     getRequest: () => request,
@@ -23,7 +24,8 @@ export function createDragRoomPickerController() {
     /** Open or refresh the single picker with new rooms/hint. */
     open(next: DragRoomPickerRequest) {
       settled = false;
-      submitting = false;
+      // Leave submitting alone: an in-flight confirm (e.g. room_not_in_column
+      // refresh via onConfirm→open) must keep blocking a second PATCH.
       request = next;
     },
 
@@ -31,18 +33,24 @@ export function createDragRoomPickerController() {
     settle() {
       settled = true;
       submitting = false;
+      submitToken += 1;
       request = null;
     },
 
     async confirm(servicePointId: number): Promise<boolean> {
       if (settled || submitting || !request) return false;
       const current = request;
+      const token = ++submitToken;
       submitting = true;
       try {
         await current.onConfirm(servicePointId);
         return true;
       } finally {
-        submitting = false;
+        // Only the active confirm clears the gate — a superseded token
+        // (settle mid-flight) must not unlock a later save.
+        if (token === submitToken) {
+          submitting = false;
+        }
       }
     },
 
@@ -50,6 +58,8 @@ export function createDragRoomPickerController() {
       if (settled || submitting || !request) return false;
       const onCancel = request.onCancel;
       settled = true;
+      submitting = false;
+      submitToken += 1;
       request = null;
       onCancel();
       return true;
