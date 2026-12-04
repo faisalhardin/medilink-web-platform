@@ -30,9 +30,12 @@ import { PATIENT_VISIT_UPDATED_EVENT } from "@utils/visitEvents";
 import { showErrorToast } from "@utils/toast";
 import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
 import {
+  createDragRoomPickerController,
+  type DragRoomPickerRequest,
+} from "@utils/dragRoomPicker";
+import {
   runVisitRoomMove,
   visitHadRoom,
-  type VisitRoomPickerRequest,
 } from "@utils/visitRoomMove";
 import { useTranslation } from "react-i18next";
 
@@ -79,7 +82,7 @@ function KanbanBoard() {
     offset: 0,
   } as GetPatientVisitParam);
 
-  const { openModal, closeModal } = useModal();
+  const { openModal } = useModal();
 
   const [columns, setColumns] = useState<JourneyPoint[]>([]);
   const [tasks, setTasks] = useState<PatientVisitTask[]>([]);
@@ -87,6 +90,9 @@ function KanbanBoard() {
   const [newColumnName, setNewColumnName] = useState('');
   const [isCreatingColumn, setIsCreatingColumn] = useState(false);
   const [createColumnError, setCreateColumnError] = useState<string | null>(null);
+  const [dragPickerStep, setDragPickerStep] = useState<DragRoomPickerRequest | null>(null);
+  const [dragPickerSubmitting, setDragPickerSubmitting] = useState(false);
+  const dragPickerRef = useRef(createDragRoomPickerController());
 
   const queryParamsRef = useRef(queryParams);
   queryParamsRef.current = queryParams;
@@ -162,9 +168,6 @@ function KanbanBoard() {
   const [roomClearedVisitIds, setRoomClearedVisitIds] = useState<ReadonlySet<number>>(
     () => new Set()
   );
-  const dragPickerOpenRef = useRef(false);
-  const dragPickerSettledRef = useRef(false);
-
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -184,51 +187,45 @@ function KanbanBoard() {
     }, 4000);
   }, []);
 
-  const openDragRoomPicker = useCallback(
-    (
-      request: VisitRoomPickerRequest & {
-        onConfirm: (servicePointId: number) => Promise<void>;
-        onCancel: () => void;
-      }
-    ) => {
-      // ModalContext stacks; pop a prior drag picker before pushing a refresh.
-      if (dragPickerOpenRef.current) {
-        dragPickerSettledRef.current = true;
-        closeModal();
-      }
-      dragPickerSettledRef.current = false;
-      dragPickerOpenRef.current = true;
-      openModal(
-        <VisitRoomPickerModal
-          embedded
-          rooms={request.rooms}
-          hint={request.hint}
-          onCancel={() => {
-            closeModal();
-          }}
-          onConfirm={async (servicePointId) => {
-            await request.onConfirm(servicePointId);
-          }}
-        />,
-        {
-          onClose: () => {
-            dragPickerOpenRef.current = false;
-            if (!dragPickerSettledRef.current) {
-              request.onCancel();
-            }
-          },
-          maxWidth: 'sm',
-        }
-      );
-    },
-    [closeModal, openModal]
-  );
+  const settleDragPicker = useCallback(() => {
+    dragPickerRef.current.settle();
+    setDragPickerStep(null);
+    setDragPickerSubmitting(false);
+  }, []);
+
+  const openDragRoomPicker = useCallback((request: DragRoomPickerRequest) => {
+    // Single picker in state (same idea as Move modal pickerStep) — refresh
+    // replaces rooms/hint; never stacks a second ModalContext entry.
+    dragPickerRef.current.open(request);
+    setDragPickerStep(request);
+  }, []);
 
   return (
     <div className="m-auto gap-2 flex flex-col min-h-screen w-full items-center overflow-x-auto overflow-y-hidden p-6">
       <div className="w-full">
         <FilterBar onFiltersChange={onFilterChange} defaultFilters={FilterPresetToday} />
       </div>
+      {dragPickerStep ? (
+        <VisitRoomPickerModal
+          rooms={dragPickerStep.rooms}
+          hint={dragPickerStep.hint}
+          submitting={dragPickerSubmitting}
+          onCancel={() => {
+            if (dragPickerRef.current.cancel()) {
+              setDragPickerStep(null);
+              setDragPickerSubmitting(false);
+            }
+          }}
+          onConfirm={async (servicePointId) => {
+            setDragPickerSubmitting(true);
+            try {
+              await dragPickerRef.current.confirm(servicePointId);
+            } finally {
+              setDragPickerSubmitting(false);
+            }
+          }}
+        />
+      ) : null}
       <div
         className="
         flex
@@ -621,17 +618,11 @@ function KanbanBoard() {
             } else if (opts?.showError) {
               showErrorToast(t('journey.moveFailed'));
             }
-            if (dragPickerOpenRef.current) {
-              dragPickerSettledRef.current = true;
-              closeModal();
-            }
+            settleDragPicker();
           },
           onSuccess: ({ roomCleared }) => {
             if (roomCleared) flashRoomCleared(visitId);
-            if (dragPickerOpenRef.current) {
-              dragPickerSettledRef.current = true;
-              closeModal();
-            }
+            settleDragPicker();
             void fetchVisitsData();
           },
           openPicker: (request) => {
