@@ -75,6 +75,8 @@ export interface PatientVisit {
   id: number;
   action: string;
   status: string;
+  /** SATUSEHAT encounter sync state (SH-4). Not staff-writable visit.status. */
+  encounter_sync_status?: string;
   notes: string;
   name: string;
   sex: string;
@@ -125,9 +127,10 @@ export interface PatientVisitDetail {
 
 export interface InsertPatientVisitPayload {
   patient_uuid: string;
-  journey_point_id: number;
+  journey_point_id: string;
   notes: Record<string, any>;
-  service_point_id?: number | null;
+  /** Set only after the create room picker confirms. Never send null. */
+  service_point_id?: number;
 }
 
 export interface UpdatePatientVisitPayload {

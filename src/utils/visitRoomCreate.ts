@@ -1,4 +1,6 @@
+import type { InsertPatientVisitPayload } from '@models/patient';
 import type { JourneyPointRooms } from '@models/servicePoint';
+import { InsertPatientVisit } from '@requests/patient';
 import { getJourneyPointRooms } from '@requests/servicePoint';
 import {
   getApiErrorStatus,
@@ -6,12 +8,32 @@ import {
 } from '@utils/apiErrors';
 import type { JourneyPointRoomItem } from '@utils/visitRoomMove';
 
+export type CreateVisitPickerHint =
+  | 'create_required'
+  | 'room_not_in_column';
+
+export type VisitCreatePickerRequest = {
+  rooms: JourneyPointRoomItem[];
+  hint: CreateVisitPickerHint;
+};
+
+export type VisitCreateHost = {
+  onSuccess: () => void;
+  onError: () => void;
+  onNoRooms: () => void;
+  openPicker: (
+    request: VisitCreatePickerRequest & {
+      onConfirm: (servicePointId: number) => Promise<void>;
+      onCancel: () => void;
+    }
+  ) => void;
+};
+
 export type FreshRoomsResult =
   | { kind: 'rooms'; rooms: JourneyPointRoomItem[] }
   | { kind: 'empty' }
   | { kind: 'failed' };
 
-/** Fresh column rooms after room_required / room_not_in_column. */
 export async function fetchFreshCreateRooms(
   journeyPointId: string
 ): Promise<FreshRoomsResult> {
@@ -41,4 +63,69 @@ export function classifyCreateVisitRoomError(
     return { kind: 'room_not_in_column' };
   }
   return { kind: 'other' };
+}
+
+/**
+ * Create a visit with no room id. Backend resolveStepRoom auto-fills, clears,
+ * or returns room_required / room_not_in_column — then we open a fresh picker.
+ * A sync `submitting` flag blocks overlapping POST /v1/visit calls (double
+ * submit / double confirm).
+ */
+export async function runVisitCreate(
+  payload: InsertPatientVisitPayload,
+  host: VisitCreateHost
+): Promise<void> {
+  // Never send service_point_id: null — omit the field entirely.
+  const base: InsertPatientVisitPayload = {
+    patient_uuid: payload.patient_uuid,
+    journey_point_id: payload.journey_point_id,
+    notes: payload.notes,
+  };
+  const journeyPointId = String(base.journey_point_id);
+  let submitting = false;
+
+  const openFreshPicker = async (hint: CreateVisitPickerHint) => {
+    const fresh = await fetchFreshCreateRooms(journeyPointId);
+    if (fresh.kind === 'failed') {
+      host.onError();
+      return;
+    }
+    if (fresh.kind === 'empty') {
+      host.onNoRooms();
+      return;
+    }
+    host.openPicker({
+      rooms: fresh.rooms,
+      hint,
+      onCancel: () => {},
+      onConfirm: async (servicePointId) => {
+        await submit({ ...base, service_point_id: servicePointId });
+      },
+    });
+  };
+
+  const submit = async (body: InsertPatientVisitPayload) => {
+    if (submitting) return;
+    submitting = true;
+    let reopen: CreateVisitPickerHint | null = null;
+    try {
+      await InsertPatientVisit(body);
+      host.onSuccess();
+    } catch (error) {
+      const kind = classifyCreateVisitRoomError(error).kind;
+      if (kind === 'room_required') {
+        reopen = 'create_required';
+      } else if (kind === 'room_not_in_column' || kind === 'not_found') {
+        reopen = 'room_not_in_column';
+      } else {
+        host.onError();
+      }
+    } finally {
+      // Drop the gate before reopen so confirm can POST.
+      submitting = false;
+    }
+    if (reopen) await openFreshPicker(reopen);
+  };
+
+  await submit(base);
 }

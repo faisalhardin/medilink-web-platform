@@ -2,9 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   classifyCreateVisitRoomError,
   fetchFreshCreateRooms,
+  runVisitCreate,
+  type VisitCreateHost,
 } from './visitRoomCreate';
 
+const InsertPatientVisit = vi.fn();
 const getJourneyPointRooms = vi.fn();
+
+vi.mock('@requests/patient', () => ({
+  InsertPatientVisit: (...args: unknown[]) => InsertPatientVisit(...args),
+}));
 
 vi.mock('@requests/servicePoint', () => ({
   getJourneyPointRooms: (...args: unknown[]) => getJourneyPointRooms(...args),
@@ -23,6 +30,21 @@ function err(name: string, status = 400, url = '/v1/visit') {
         error_messages: [{ error_name: name, error_description: 'x' }],
       },
     },
+  };
+}
+
+const basePayload = {
+  patient_uuid: 'p1',
+  journey_point_id: 'jp',
+  notes: {},
+};
+
+function hostStub() {
+  return {
+    onSuccess: vi.fn<VisitCreateHost['onSuccess']>(),
+    onError: vi.fn<VisitCreateHost['onError']>(),
+    onNoRooms: vi.fn<VisitCreateHost['onNoRooms']>(),
+    openPicker: vi.fn<VisitCreateHost['openPicker']>(),
   };
 }
 
@@ -73,5 +95,134 @@ describe('fetchFreshCreateRooms', () => {
     await expect(fetchFreshCreateRooms('x')).resolves.toEqual({
       kind: 'failed',
     });
+  });
+});
+
+describe('runVisitCreate', () => {
+  beforeEach(() => {
+    InsertPatientVisit.mockReset();
+    getJourneyPointRooms.mockReset();
+  });
+
+  it('creates with no room id when the insert succeeds', async () => {
+    InsertPatientVisit.mockResolvedValueOnce(null);
+    const host = hostStub();
+    await runVisitCreate(basePayload, host);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(1);
+    expect(InsertPatientVisit.mock.calls[0][0]).toEqual(basePayload);
+    expect(InsertPatientVisit.mock.calls[0][0]).not.toHaveProperty(
+      'service_point_id'
+    );
+    expect(host.onSuccess).toHaveBeenCalled();
+    expect(host.openPicker).not.toHaveBeenCalled();
+  });
+
+  it('opens picker on room_required then confirm sends the chosen id', async () => {
+    InsertPatientVisit.mockRejectedValueOnce(err('room_required'));
+    getJourneyPointRooms.mockResolvedValueOnce(
+      rooms([
+        { id: 1, name: 'A', is_clinical: false },
+        { id: 2, name: 'B', is_clinical: false },
+      ])
+    );
+    InsertPatientVisit.mockResolvedValueOnce(null);
+    const host = hostStub();
+    host.openPicker.mockImplementation(async (req) => {
+      expect(req.hint).toBe('create_required');
+      expect(req.rooms).toHaveLength(2);
+      await req.onConfirm(2);
+    });
+
+    await runVisitCreate(basePayload, host);
+
+    expect(getJourneyPointRooms).toHaveBeenCalledWith('jp', { fresh: true });
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(2);
+    expect(InsertPatientVisit.mock.calls[1][0]).toEqual({
+      ...basePayload,
+      service_point_id: 2,
+    });
+    expect(host.onSuccess).toHaveBeenCalled();
+  });
+
+  it('reopens picker with room_not_in_column after a non-empty refresh', async () => {
+    InsertPatientVisit.mockRejectedValueOnce(err('room_required'));
+    getJourneyPointRooms.mockResolvedValueOnce(
+      rooms([{ id: 1, name: 'A', is_clinical: false }])
+    );
+    InsertPatientVisit.mockRejectedValueOnce(err('room_not_in_column'));
+    getJourneyPointRooms.mockResolvedValueOnce(
+      rooms([
+        { id: 3, name: 'C', is_clinical: false },
+        { id: 4, name: 'D', is_clinical: false },
+      ])
+    );
+
+    const host = hostStub();
+    let opens = 0;
+    host.openPicker.mockImplementation(async (req) => {
+      opens += 1;
+      if (opens === 1) {
+        expect(req.hint).toBe('create_required');
+        await req.onConfirm(1);
+        return;
+      }
+      expect(req.hint).toBe('room_not_in_column');
+      expect(req.rooms.map((r) => r.id)).toEqual([3, 4]);
+    });
+
+    await runVisitCreate(basePayload, host);
+    expect(opens).toBe(2);
+    expect(host.onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('shows no_rooms and does not create when refresh is empty', async () => {
+    InsertPatientVisit.mockRejectedValueOnce(err('room_required'));
+    getJourneyPointRooms.mockResolvedValueOnce(rooms([]));
+    const host = hostStub();
+    await runVisitCreate(basePayload, host);
+    expect(host.onNoRooms).toHaveBeenCalled();
+    expect(host.openPicker).not.toHaveBeenCalled();
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows error and does not create when refresh fails', async () => {
+    InsertPatientVisit.mockRejectedValueOnce(err('room_required'));
+    getJourneyPointRooms.mockRejectedValueOnce(new Error('network'));
+    const host = hostStub();
+    await runVisitCreate(basePayload, host);
+    expect(host.onError).toHaveBeenCalled();
+    expect(host.openPicker).not.toHaveBeenCalled();
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(1);
+  });
+
+  it('double confirm sends exactly one POST', async () => {
+    InsertPatientVisit.mockRejectedValueOnce(err('room_required'));
+    getJourneyPointRooms.mockResolvedValueOnce(
+      rooms([{ id: 1, name: 'A', is_clinical: false }])
+    );
+    let resolveConfirm!: () => void;
+    InsertPatientVisit.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveConfirm = () => resolve(null);
+        })
+    );
+
+    const host = hostStub();
+    let confirm: ((id: number) => Promise<void>) | undefined;
+    host.openPicker.mockImplementation((req) => {
+      confirm = req.onConfirm;
+    });
+
+    const runDone = runVisitCreate(basePayload, host);
+    await vi.waitFor(() => expect(confirm).toBeDefined());
+
+    const c1 = confirm!(1);
+    const c2 = confirm!(1);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(2); // create + one confirm
+    resolveConfirm();
+    await Promise.all([c1, c2, runDone]);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(2);
+    expect(host.onSuccess).toHaveBeenCalledTimes(1);
   });
 });

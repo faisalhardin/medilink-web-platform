@@ -141,9 +141,9 @@ function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
               : task.service_point_name}
           </p>
         )}
-        {visitSatuSehatStatusKey(task.status) ? (
+        {visitSatuSehatStatusKey(task.encounter_sync_status) ? (
           <p className="mt-1 text-[12px] text-red-600">
-            {visitSatuSehatStatusLabel(task.status, t)}
+            {visitSatuSehatStatusLabel(task.encounter_sync_status, t)}
           </p>
         ) : null}
       </div>

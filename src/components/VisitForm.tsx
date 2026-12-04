@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
-import { InsertPatientVisit } from "@requests/patient";
 import { Patient as PatientModel, InsertPatientVisitPayload } from "@models/patient";
 import { useModal } from "context/ModalContext";
 import Drawer from "./Drawer";
@@ -11,16 +10,13 @@ import { EditorComponent } from "./EditorComponent";
 import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
 import type { VisitRoomPickerHint } from "./VisitRoomPickerModal";
 import { formatDate } from "@utils/common";
-import {
-  classifyCreateVisitRoomError,
-  fetchFreshCreateRooms,
-} from "@utils/visitRoomCreate";
+import { runVisitCreate } from "@utils/visitRoomCreate";
 import type { JourneyPointRoomItem } from "@utils/visitRoomMove";
 import { showErrorToast } from "@utils/toast";
 import EyeIcon from "assets/icons/EyeIcon";
 
 interface PatientVisitRegistrationProps {
-  journeyPointID: number;
+  journeyPointID: string;
 }
 
 export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationProps) {
@@ -36,8 +32,8 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
   const [activeSection, _] = useState<string>('patient');
   const [roomPicker, setRoomPicker] = useState<{
     rooms: JourneyPointRoomItem[];
-    pending: InsertPatientVisitPayload;
     hint: VisitRoomPickerHint;
+    onConfirm: (servicePointId: number) => Promise<void>;
   } | null>(null);
 
   const { closeModal } = useModal();
@@ -53,51 +49,26 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
     }
   }, [selectedPatient, setValue]);
 
-  const finishCreate = async (visitPayload: InsertPatientVisitPayload) => {
-    await InsertPatientVisit(visitPayload);
-    setRoomPicker(null);
-    reset();
-    if (closeModal) closeModal();
-  };
-
-  const openPickerForColumn = async (
-    journeyPointId: string,
-    pending: InsertPatientVisitPayload,
-    hint: VisitRoomPickerHint
-  ) => {
-    const fresh = await fetchFreshCreateRooms(journeyPointId);
-    if (fresh.kind === 'failed') {
-      showErrorToast(t('patient.registerVisitFailed'));
-      return;
-    }
-    if (fresh.kind === 'empty') {
-      showErrorToast(t('servicePoint.column_no_rooms'));
-      setRoomPicker(null);
-      return;
-    }
-    setRoomPicker({ rooms: fresh.rooms, pending, hint });
-  };
-
   const onSubmit = async (data: InsertPatientVisitPayload) => {
     setIsLoading(true);
-    // Omit service_point_id — backend resolveStepRoom owns 0/1/>1 (same as FE-6 moves).
-    const base: InsertPatientVisitPayload = {
-      patient_uuid: data.patient_uuid,
-      journey_point_id: data.journey_point_id,
-      notes: data.notes,
-    };
-    const journeyPointId = String(data.journey_point_id);
-
     try {
-      await finishCreate(base);
-    } catch (error) {
-      const kind = classifyCreateVisitRoomError(error).kind;
-      if (kind === 'room_required') {
-        await openPickerForColumn(journeyPointId, base, 'picker_required');
-        return;
-      }
-      console.error('Error registering patient visit:', error);
-      showErrorToast(t('patient.registerVisitFailed'));
+      await runVisitCreate(data, {
+        onSuccess: () => {
+          setRoomPicker(null);
+          reset();
+          if (closeModal) closeModal();
+        },
+        onError: () => {
+          showErrorToast(t('patient.registerVisitFailed'));
+        },
+        onNoRooms: () => {
+          showErrorToast(t('servicePoint.column_no_rooms'));
+          setRoomPicker(null);
+        },
+        openPicker: ({ rooms, hint, onConfirm }) => {
+          setRoomPicker({ rooms, hint, onConfirm });
+        },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -264,7 +235,7 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
         position="right"
       >
         <PatientListComponent
-          journey_board_id={journeyPointID}
+          journey_board_id={Number(journeyPointID) || undefined}
           isInDrawer={true}
           onPatientSelect={(patient: PatientModel) => {
             setSelectedPatient(patient);
@@ -306,31 +277,8 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
           onCancel={() => setRoomPicker(null)}
           onConfirm={async (servicePointId) => {
             setIsLoading(true);
-            const pending = roomPicker.pending;
-            const journeyPointId = String(pending.journey_point_id);
             try {
-              await finishCreate({
-                ...pending,
-                service_point_id: servicePointId,
-              });
-            } catch (error) {
-              const kind = classifyCreateVisitRoomError(error).kind;
-              if (
-                kind === 'room_not_in_column' ||
-                kind === 'room_required' ||
-                kind === 'not_found'
-              ) {
-                await openPickerForColumn(
-                  journeyPointId,
-                  pending,
-                  kind === 'room_required'
-                    ? 'picker_required'
-                    : 'room_not_in_column'
-                );
-                return;
-              }
-              console.error('Error registering patient visit:', error);
-              showErrorToast(t('patient.registerVisitFailed'));
+              await roomPicker.onConfirm(servicePointId);
             } finally {
               setIsLoading(false);
             }

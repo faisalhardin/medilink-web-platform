@@ -2,7 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { JourneyPointRoomItem } from '@utils/visitRoomMove';
 
-export type VisitRoomPickerHint = 'picker_required' | 'room_not_in_column';
+export type VisitRoomPickerHint =
+  | 'picker_required'
+  | 'create_required'
+  | 'room_not_in_column';
 
 type Props = {
   rooms: JourneyPointRoomItem[];
@@ -32,6 +35,9 @@ function hintMessage(
   }
   if (hint === 'picker_required') {
     return t('servicePoint.picker_required');
+  }
+  if (hint === 'create_required') {
+    return t('servicePoint.create_required');
   }
   return null;
 }
