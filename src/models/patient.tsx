@@ -127,6 +127,7 @@ export interface InsertPatientVisitPayload {
   patient_uuid: string;
   journey_point_id: number;
   notes: Record<string, any>;
+  service_point_id?: number | null;
 }
 
 export interface UpdatePatientVisitPayload {

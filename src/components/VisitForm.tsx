@@ -2,13 +2,17 @@ import { useEffect, useState } from "react";
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { InsertPatientVisit } from "@requests/patient";
+import { getJourneyPointRooms } from "@requests/servicePoint";
 import { Patient as PatientModel, InsertPatientVisitPayload } from "@models/patient";
 import { useModal } from "context/ModalContext";
 import Drawer from "./Drawer";
 import { useDrawer } from "hooks/useDrawer";
 import { PatientListComponent, PatientRegistrationComponent, PatientVisitsComponent } from "./PatientComponent";
 import { EditorComponent } from "./EditorComponent";
+import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
 import { formatDate } from "@utils/common";
+import { decideCreateRoom } from "@utils/visitRoomCreate";
+import type { JourneyPointRoomItem } from "@utils/visitRoomMove";
 import EyeIcon from "assets/icons/EyeIcon";
 
 interface PatientVisitRegistrationProps {
@@ -26,6 +30,10 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
   const [isLoading, setIsLoading] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<PatientModel | null>(null);
   const [activeSection, _] = useState<string>('patient');
+  const [roomPicker, setRoomPicker] = useState<{
+    rooms: JourneyPointRoomItem[];
+    pending: InsertPatientVisitPayload;
+  } | null>(null);
 
   const { closeModal } = useModal();
   const patientDrawer = useDrawer();
@@ -40,19 +48,38 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
     }
   }, [selectedPatient, setValue]);
 
+  const finishCreate = async (visitPayload: InsertPatientVisitPayload) => {
+    await InsertPatientVisit(visitPayload);
+    setRoomPicker(null);
+    reset();
+    if (closeModal) closeModal();
+  };
+
   const onSubmit = async (data: InsertPatientVisitPayload) => {
     setIsLoading(true);
     try {
-      // Transform the extended data back to the API format
-      const visitPayload: InsertPatientVisitPayload = {
+      const base: InsertPatientVisitPayload = {
         patient_uuid: data.patient_uuid,
         journey_point_id: data.journey_point_id,
         notes: data.notes,
       };
 
-      await InsertPatientVisit(visitPayload);
-      reset();
-      if (closeModal) closeModal();
+      const rooms = await getJourneyPointRooms(String(journeyPointID), {
+        fresh: true,
+      });
+      const decision = decideCreateRoom(rooms.items);
+
+      if (decision.kind === 'pick') {
+        setRoomPicker({ rooms: decision.rooms, pending: base });
+        return;
+      }
+
+      const visitPayload: InsertPatientVisitPayload =
+        decision.kind === 'auto'
+          ? { ...base, service_point_id: decision.id }
+          : { ...base, service_point_id: null };
+
+      await finishCreate(visitPayload);
     } catch (error) {
       console.error('Error registering patient visit:', error);
       alert('Failed to register patient visit. Please try again.');
@@ -255,6 +282,29 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
           isInDrawer={true}
         />
       </Drawer>
+
+      {roomPicker ? (
+        <VisitRoomPickerModal
+          rooms={roomPicker.rooms}
+          hint="picker_required"
+          submitting={isLoading}
+          onCancel={() => setRoomPicker(null)}
+          onConfirm={async (servicePointId) => {
+            setIsLoading(true);
+            try {
+              await finishCreate({
+                ...roomPicker.pending,
+                service_point_id: servicePointId,
+              });
+            } catch (error) {
+              console.error('Error registering patient visit:', error);
+              alert('Failed to register patient visit. Please try again.');
+            } finally {
+              setIsLoading(false);
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }
