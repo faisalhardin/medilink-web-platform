@@ -1,18 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
-import { InsertPatientVisit } from "@requests/patient";
 import { Patient as PatientModel, InsertPatientVisitPayload } from "@models/patient";
 import { useModal } from "context/ModalContext";
 import Drawer from "./Drawer";
 import { useDrawer } from "hooks/useDrawer";
 import { PatientListComponent, PatientRegistrationComponent, PatientVisitsComponent } from "./PatientComponent";
 import { EditorComponent } from "./EditorComponent";
+import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
+import type { VisitRoomPickerHint } from "./VisitRoomPickerModal";
 import { formatDate } from "@utils/common";
+import { createVisitCreateController } from "@utils/visitRoomCreate";
+import type { JourneyPointRoomItem } from "@utils/visitRoomMove";
+import { showErrorToast } from "@utils/toast";
 import EyeIcon from "assets/icons/EyeIcon";
 
 interface PatientVisitRegistrationProps {
-  journeyPointID: number;
+  journeyPointID: string;
 }
 
 export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationProps) {
@@ -26,7 +30,13 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
   const [isLoading, setIsLoading] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<PatientModel | null>(null);
   const [activeSection, _] = useState<string>('patient');
+  const [roomPicker, setRoomPicker] = useState<{
+    rooms: JourneyPointRoomItem[];
+    hint: VisitRoomPickerHint;
+    onConfirm: (servicePointId: number) => Promise<void>;
+  } | null>(null);
 
+  const createCtrl = useRef(createVisitCreateController());
   const { closeModal } = useModal();
   const patientDrawer = useDrawer();
   const registerPatientDrawer = useDrawer();
@@ -43,19 +53,23 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
   const onSubmit = async (data: InsertPatientVisitPayload) => {
     setIsLoading(true);
     try {
-      // Transform the extended data back to the API format
-      const visitPayload: InsertPatientVisitPayload = {
-        patient_uuid: data.patient_uuid,
-        journey_point_id: data.journey_point_id,
-        notes: data.notes,
-      };
-
-      await InsertPatientVisit(visitPayload);
-      reset();
-      if (closeModal) closeModal();
-    } catch (error) {
-      console.error('Error registering patient visit:', error);
-      alert('Failed to register patient visit. Please try again.');
+      await createCtrl.current.run(data, {
+        onSuccess: () => {
+          setRoomPicker(null);
+          reset();
+          if (closeModal) closeModal();
+        },
+        onError: () => {
+          showErrorToast(t('patient.registerVisitFailed'));
+        },
+        onNoRooms: () => {
+          showErrorToast(t('servicePoint.column_no_rooms'));
+          setRoomPicker(null);
+        },
+        openPicker: ({ rooms, hint, onConfirm }) => {
+          setRoomPicker({ rooms, hint, onConfirm });
+        },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -222,7 +236,6 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
         position="right"
       >
         <PatientListComponent
-          journey_board_id={journeyPointID}
           isInDrawer={true}
           onPatientSelect={(patient: PatientModel) => {
             setSelectedPatient(patient);
@@ -255,6 +268,25 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
           isInDrawer={true}
         />
       </Drawer>
+
+      {roomPicker ? (
+        <VisitRoomPickerModal
+          rooms={roomPicker.rooms}
+          hint={roomPicker.hint}
+          submitting={isLoading}
+          onCancel={() => setRoomPicker(null)}
+          onConfirm={async (servicePointId) => {
+            setIsLoading(true);
+            try {
+              await createCtrl.current.confirm(() =>
+                roomPicker.onConfirm(servicePointId)
+              );
+            } finally {
+              setIsLoading(false);
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }

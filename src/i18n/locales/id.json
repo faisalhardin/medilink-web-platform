@@ -119,6 +119,7 @@
     "discard": "Buang",
     "saveAndContinue": "Simpan dan lanjutkan",
     "saveNotesFailed": "Gagal menyimpan catatan. Silakan coba lagi.",
+    "registerVisitFailed": "Gagal mendaftarkan kunjungan pasien. Silakan coba lagi.",
     "occupation": "Pekerjaan",
     "enterOccupation": "Masukkan pekerjaan",
     "name": "Nama",
@@ -779,6 +780,8 @@
     "column_no_rooms": "Kolom ini tidak punya ruangan. Minta manajer menautkan satu.",
     "picker_title": "Pilih ruangan",
     "picker_required": "Pilih ruangan untuk melanjutkan pemindahan",
+    "create_required": "Pilih ruangan untuk menyelesaikan pembuatan kunjungan",
+    "not_ready": "Ruangan belum siap untuk SATUSEHAT",
     "room_not_in_column": "Ruangan tidak lagi terhubung ke kolom ini. Pilih lagi",
     "errors": {
       "name_required": "Nama ruangan wajib diisi.",
