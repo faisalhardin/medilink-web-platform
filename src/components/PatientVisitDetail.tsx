@@ -26,6 +26,7 @@ import { useModal } from 'context/ModalContext';
 import { CreateRecallModal } from './CreateRecallModal';
 import { CurrentJourneyPointBadge } from './CurrentJourneyPointBadge';
 import { MoveVisitJourneyPointModal } from './MoveVisitJourneyPointModal';
+import { visitHadRoom } from '@utils/visitRoomMove';
 import { VisitRecallList } from './VisitRecallList';
 import VisitContributorPanel from './compensation/VisitContributorPanel';
 import ContentCard from './compensation/ContentCard';
@@ -286,6 +287,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                 currentJourneyPointId={patientVisit.journey_point_id}
                 boards={boards}
                 journeyPoints={boardJourneyPoints}
+                hadRoom={visitHadRoom(patientVisit)}
                 onMoved={() => {
                     void loadVisit();
                 }}

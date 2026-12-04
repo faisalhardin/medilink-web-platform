@@ -2,7 +2,11 @@ import axios from 'axios';
 import { setupAxiosTokenExpirationInterceptor } from './tokenExpiration';
 import { JWT_TOKEN_KEY } from "constants/constants";
 import { showApiErrorReport } from './apiErrorReport';
-import { isCallerHandledError, shouldSkipServicePointErrorReport } from './apiErrors';
+import {
+    isCallerHandledError,
+    shouldSkipServicePointErrorReport,
+    shouldSkipVisitRoomMoveErrorReport,
+} from './apiErrors';
 
 declare module 'axios' {
     interface AxiosRequestConfig {
@@ -61,7 +65,11 @@ authedClient.interceptors.response.use(
 
         // Show backend messages for client errors (except 401 — auth refresh handles it)
         if (status && status >= 400 && status < 500 && status !== 401) {
-            if (!shouldSkipServicePointErrorReport(error) && !isCallerHandledError(error)) {
+            if (
+                !shouldSkipServicePointErrorReport(error) &&
+                !shouldSkipVisitRoomMoveErrorReport(error) &&
+                !isCallerHandledError(error)
+            ) {
                 showApiErrorReport(error);
             }
         }

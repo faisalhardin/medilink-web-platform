@@ -56,13 +56,12 @@ const isAuthRelatedKey = (key: string): boolean => {
  */
 export const cleanSpecificAuthStorage = (): void => {
     try {
-        // Remove only the main auth keys
+        // Module-level picker cache survives SPA logout otherwise.
+        // Clear it before sessionStorage so a storage throw still drops the cache.
+        invalidateJourneyPointRoomsCache();
         sessionStorage.removeItem(JWT_TOKEN_KEY);
         sessionStorage.removeItem(MEDILINK_USER);
         sessionStorage.removeItem(REFRESH_TOKEN);
-        // Module-level picker cache survives SPA logout otherwise.
-        invalidateJourneyPointRoomsCache();
-
     } catch (error) {
         console.error("Error cleaning specific authentication storage:", error);
         throw error;

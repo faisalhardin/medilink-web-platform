@@ -3,15 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { useModal } from 'context/ModalContext';
 import { JourneyBoard, JourneyPoint } from '@models/journey';
-import { UpdatePatientVisitPayload } from '@models/patient';
 import { GetJourneyPoints } from '@requests/journey';
-import { UpdatePatientVisit } from '@requests/patient';
 import { showErrorToast, showSuccessToast } from '@utils/toast';
 import { dispatchPatientVisitUpdated } from '@utils/visitEvents';
 import { Id } from 'types';
+import { VisitRoomPickerModal, type VisitRoomPickerHint } from './VisitRoomPickerModal';
+import { runVisitRoomMove, type JourneyPointRoomItem } from '@utils/visitRoomMove';
 
 const selectClassName =
-  'w-full appearance-none rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 pr-9 text-sm font-medium text-gray-900 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60';
+  'h-9 w-full appearance-none rounded-full border border-[#D7E3F4] bg-white px-4 pr-9 text-sm text-[#0D1B2A] outline-none focus:border-[#0B57D0] focus:ring-4 focus:ring-[#0B57D0]/15 disabled:cursor-not-allowed disabled:bg-[#F4F8FF] disabled:text-[#8A97AB]';
+
+const primaryButtonClass =
+  'mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#0B57D0] px-4 text-sm font-semibold text-white hover:bg-[#0847B0] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0B57D0]/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface MoveVisitJourneyPointModalProps {
   visitId: number;
@@ -19,8 +22,17 @@ interface MoveVisitJourneyPointModalProps {
   currentJourneyPointId: Id;
   boards: JourneyBoard[];
   journeyPoints: JourneyPoint[];
+  /** True when the visit already has a room assigned. */
+  hadRoom?: boolean;
   onMoved: () => void;
 }
+
+type PickerStep = {
+  rooms: JourneyPointRoomItem[];
+  hint?: VisitRoomPickerHint;
+  onConfirm: (servicePointId: number) => Promise<void>;
+  onCancel: () => void;
+};
 
 function sortJourneyPoints(points: JourneyPoint[]): JourneyPoint[] {
   return [...points].sort((a, b) => a.position - b.position);
@@ -43,7 +55,7 @@ function DestinationSelect({
 }) {
   return (
     <label htmlFor={id} className="block">
-      <span className="mb-1 block text-xs font-medium text-gray-500">{label}</span>
+      <span className="mb-1 block text-[13px] font-medium text-[#3D4F6F]">{label}</span>
       <div className="relative">
         <select
           id={id}
@@ -55,7 +67,7 @@ function DestinationSelect({
           {children}
         </select>
         <ChevronDownIcon
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C6B80]"
           aria-hidden="true"
         />
       </div>
@@ -69,6 +81,7 @@ export function MoveVisitJourneyPointModal({
   currentJourneyPointId,
   boards,
   journeyPoints,
+  hadRoom = false,
   onMoved,
 }: MoveVisitJourneyPointModalProps) {
   const { t } = useTranslation();
@@ -84,6 +97,7 @@ export function MoveVisitJourneyPointModal({
   );
   const [isLoadingPoints, setIsLoadingPoints] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pickerStep, setPickerStep] = useState<PickerStep | null>(null);
 
   const boardOptions = useMemo(() => {
     if (boards.some((board) => board.id === currentBoardId) || !currentBoardId) {
@@ -99,7 +113,17 @@ export function MoveVisitJourneyPointModal({
     selectedPointId !== '' &&
     (boardChanged || pointChanged) &&
     !isSubmitting &&
-    !isLoadingPoints;
+    !isLoadingPoints &&
+    pickerStep === null;
+
+  const finishMove = (roomCleared = false) => {
+    showSuccessToast(
+      roomCleared ? t('servicePoint.room_cleared') : t('journey.moveSuccess')
+    );
+    dispatchPatientVisitUpdated();
+    onMoved();
+    closeModal();
+  };
 
   const handleBoardChange = async (nextBoardId: number) => {
     setSelectedBoardId(nextBoardId);
@@ -132,32 +156,67 @@ export function MoveVisitJourneyPointModal({
 
     try {
       setIsSubmitting(true);
-      const payload: UpdatePatientVisitPayload = {
-        id: visitId,
-        journey_point_id: selectedPointId,
-      };
-      if (boardChanged) {
-        payload.board_id = selectedBoardId;
-      }
-      await UpdatePatientVisit(payload);
-      showSuccessToast(t('journey.moveSuccess'));
-      dispatchPatientVisitUpdated();
-      onMoved();
-      closeModal();
-    } catch {
-      showErrorToast(t('journey.moveFailed'));
+      await runVisitRoomMove(
+        {
+          visitId,
+          journeyPointId: selectedPointId,
+          boardId: boardChanged ? selectedBoardId : undefined,
+          hadRoom,
+        },
+        {
+          onRestore: (opts) => {
+            setPickerStep(null);
+            if (opts?.reason === 'no_rooms') {
+              showErrorToast(t('servicePoint.column_no_rooms'));
+            } else if (opts?.showError) {
+              showErrorToast(t('journey.moveFailed'));
+            }
+          },
+          onSuccess: ({ roomCleared }) => {
+            finishMove(roomCleared);
+          },
+          openPicker: (request) => {
+            setPickerStep({
+              rooms: request.rooms,
+              hint: request.hint,
+              onConfirm: request.onConfirm,
+              onCancel: request.onCancel,
+            });
+          },
+        }
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  if (pickerStep) {
+    return (
+      <VisitRoomPickerModal
+        embedded
+        rooms={pickerStep.rooms}
+        hint={pickerStep.hint}
+        submitting={isSubmitting}
+        onCancel={pickerStep.onCancel}
+        onConfirm={async (servicePointId) => {
+          setIsSubmitting(true);
+          try {
+            await pickerStep.onConfirm(servicePointId);
+          } finally {
+            setIsSubmitting(false);
+          }
+        }}
+      />
+    );
+  }
+
   return (
     <div className="w-full">
-      <h2 className="mb-4 text-center text-base font-semibold text-gray-900">
+      <h2 className="mb-4 text-xl font-semibold tracking-[-0.02em] text-[#0D1B2A]">
         {t('journey.moveVisit')}
       </h2>
 
-      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+      <p className="mb-2 text-[13px] font-medium text-[#3D4F6F]">
         {t('journey.selectDestination')}
       </p>
 
@@ -204,7 +263,7 @@ export function MoveVisitJourneyPointModal({
           void handleMove();
         }}
         disabled={!canMove}
-        className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+        className={primaryButtonClass}
       >
         {isSubmitting ? (
           <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">

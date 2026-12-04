@@ -332,6 +332,11 @@
     "linkEmpty": "Nothing to link on this board.",
     "linkLoadFailed": "Could not load links. Try again.",
     "linkSaveFailed": "Could not save links. Try again.",
+    "room_cleared": "Room cleared",
+    "column_no_rooms": "This column has no rooms available. Ask a manager to link one.",
+    "picker_title": "Choose a room",
+    "picker_required": "Choose a room to finish the move",
+    "room_not_in_column": "That room is no longer linked to this column. Choose again.",
     "errors": {
       "name_required": "Room name is required.",
       "name_taken": "A room with this name already exists.",
