@@ -120,6 +120,7 @@
     "discard": "Discard",
     "saveAndContinue": "Save and continue",
     "saveNotesFailed": "Failed to save notes. Please try again.",
+    "registerVisitFailed": "Failed to register patient visit. Please try again.",
     "occupation": "Occupation",
     "enterOccupation": "Enter occupation",
     "name": "Name",

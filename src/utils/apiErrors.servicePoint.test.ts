@@ -139,6 +139,25 @@ describe('shouldSkipVisitRoomMoveErrorReport', () => {
     expect(shouldSkipVisitRoomMoveErrorReport(visitPatch('room_not_in_column'))).toBe(true);
   });
 
+  it('skips room_required / room_not_in_column on visit create POST', () => {
+    const visitCreate = (name: string) => ({
+      config: { url: '/v1/visit', method: 'post' },
+      response: {
+        status: 400,
+        data: { error_messages: [{ error_name: name, error_description: 'x' }] },
+      },
+    });
+    expect(shouldSkipVisitRoomMoveErrorReport(visitCreate('room_required'))).toBe(
+      true
+    );
+    expect(
+      shouldSkipVisitRoomMoveErrorReport(visitCreate('room_not_in_column'))
+    ).toBe(true);
+    expect(shouldSkipVisitRoomMoveErrorReport(visitCreate('name_taken'))).toBe(
+      false
+    );
+  });
+
   it('does not skip other visit errors', () => {
     expect(shouldSkipVisitRoomMoveErrorReport(visitPatch('name_taken'))).toBe(false);
   });

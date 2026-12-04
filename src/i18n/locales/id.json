@@ -119,6 +119,7 @@
     "discard": "Buang",
     "saveAndContinue": "Simpan dan lanjutkan",
     "saveNotesFailed": "Gagal menyimpan catatan. Silakan coba lagi.",
+    "registerVisitFailed": "Gagal mendaftarkan kunjungan pasien. Silakan coba lagi.",
     "occupation": "Pekerjaan",
     "enterOccupation": "Masukkan pekerjaan",
     "name": "Nama",

@@ -1,15 +1,44 @@
+import type { JourneyPointRooms } from '@models/servicePoint';
+import { getJourneyPointRooms } from '@requests/servicePoint';
+import {
+  getApiErrorStatus,
+  parseServicePointError,
+} from '@utils/apiErrors';
 import type { JourneyPointRoomItem } from '@utils/visitRoomMove';
 
-export type CreateRoomDecision =
-  | { kind: 'none' }
-  | { kind: 'auto'; id: number }
-  | { kind: 'pick'; rooms: JourneyPointRoomItem[] };
+export type FreshRoomsResult =
+  | { kind: 'rooms'; rooms: JourneyPointRoomItem[] }
+  | { kind: 'empty' }
+  | { kind: 'failed' };
 
-/** FE-6 0 / 1 / >1 rule for visit create. Column list never includes orphans. */
-export function decideCreateRoom(
-  items: JourneyPointRoomItem[]
-): CreateRoomDecision {
-  if (items.length === 0) return { kind: 'none' };
-  if (items.length === 1) return { kind: 'auto', id: items[0].id };
-  return { kind: 'pick', rooms: items };
+/** Fresh column rooms after room_required / room_not_in_column. */
+export async function fetchFreshCreateRooms(
+  journeyPointId: string
+): Promise<FreshRoomsResult> {
+  let refreshed: JourneyPointRooms;
+  try {
+    refreshed = await getJourneyPointRooms(journeyPointId, { fresh: true });
+  } catch {
+    return { kind: 'failed' };
+  }
+  if (refreshed.items.length === 0) return { kind: 'empty' };
+  return { kind: 'rooms', rooms: refreshed.items };
+}
+
+export type CreateVisitRoomError =
+  | { kind: 'room_required' }
+  | { kind: 'room_not_in_column' }
+  | { kind: 'not_found' }
+  | { kind: 'other' };
+
+export function classifyCreateVisitRoomError(
+  error: unknown
+): CreateVisitRoomError {
+  if (getApiErrorStatus(error) === 404) return { kind: 'not_found' };
+  const parsed = parseServicePointError(error);
+  if (parsed?.name === 'room_required') return { kind: 'room_required' };
+  if (parsed?.name === 'room_not_in_column') {
+    return { kind: 'room_not_in_column' };
+  }
+  return { kind: 'other' };
 }

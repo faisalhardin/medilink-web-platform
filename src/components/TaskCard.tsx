@@ -142,7 +142,7 @@ function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
           </p>
         )}
         {visitSatuSehatStatusKey(task.status) ? (
-          <p className="mt-1 text-[12px] text-[#9B2C2C]" role="status">
+          <p className="mt-1 text-[12px] text-red-600">
             {visitSatuSehatStatusLabel(task.status, t)}
           </p>
         ) : null}

@@ -1,23 +1,77 @@
-import { describe, expect, it } from 'vitest';
-import { decideCreateRoom } from './visitRoomCreate';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  classifyCreateVisitRoomError,
+  fetchFreshCreateRooms,
+} from './visitRoomCreate';
 
-const room = (id: number, name = `Room ${id}`) => ({
-  id,
-  name,
-  is_clinical: true,
+const getJourneyPointRooms = vi.fn();
+
+vi.mock('@requests/servicePoint', () => ({
+  getJourneyPointRooms: (...args: unknown[]) => getJourneyPointRooms(...args),
+}));
+
+function rooms(items: { id: number; name: string; is_clinical: boolean }[]) {
+  return { picker_required: items.length > 1, items };
+}
+
+function err(name: string, status = 400, url = '/v1/visit') {
+  return {
+    config: { url, method: 'post' },
+    response: {
+      status,
+      data: {
+        error_messages: [{ error_name: name, error_description: 'x' }],
+      },
+    },
+  };
+}
+
+describe('classifyCreateVisitRoomError', () => {
+  it('detects room_required and room_not_in_column', () => {
+    expect(classifyCreateVisitRoomError(err('room_required')).kind).toBe(
+      'room_required'
+    );
+    expect(classifyCreateVisitRoomError(err('room_not_in_column')).kind).toBe(
+      'room_not_in_column'
+    );
+  });
+
+  it('treats 404 as not_found', () => {
+    expect(classifyCreateVisitRoomError(err('anything', 404)).kind).toBe(
+      'not_found'
+    );
+  });
 });
 
-describe('decideCreateRoom', () => {
-  it('0 rooms → none (null service_point_id)', () => {
-    expect(decideCreateRoom([])).toEqual({ kind: 'none' });
+describe('fetchFreshCreateRooms', () => {
+  beforeEach(() => {
+    getJourneyPointRooms.mockReset();
   });
 
-  it('1 room → auto-fill that id', () => {
-    expect(decideCreateRoom([room(7)])).toEqual({ kind: 'auto', id: 7 });
+  it('returns rooms for a non-empty fresh list', async () => {
+    getJourneyPointRooms.mockResolvedValueOnce(
+      rooms([{ id: 1, name: 'Poli A', is_clinical: false }])
+    );
+    await expect(fetchFreshCreateRooms('HRgQB27x')).resolves.toEqual({
+      kind: 'rooms',
+      rooms: [{ id: 1, name: 'Poli A', is_clinical: false }],
+    });
+    expect(getJourneyPointRooms).toHaveBeenCalledWith('HRgQB27x', {
+      fresh: true,
+    });
   });
 
-  it('>1 rooms → required picker with the same list', () => {
-    const items = [room(1), room(2)];
-    expect(decideCreateRoom(items)).toEqual({ kind: 'pick', rooms: items });
+  it('returns empty when the refreshed list has no rooms', async () => {
+    getJourneyPointRooms.mockResolvedValueOnce(rooms([]));
+    await expect(fetchFreshCreateRooms('diKfk1QQ')).resolves.toEqual({
+      kind: 'empty',
+    });
+  });
+
+  it('returns failed when the rooms GET throws', async () => {
+    getJourneyPointRooms.mockRejectedValueOnce(new Error('network'));
+    await expect(fetchFreshCreateRooms('x')).resolves.toEqual({
+      kind: 'failed',
+    });
   });
 });
