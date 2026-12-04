@@ -34,6 +34,7 @@ export type PatientVisitTask = {
     create_time?: string;
     update_time?: string;
     service_point_name?: string;
+    service_point_id?: number;
     sex?: string;
     column_update_time: number;
   };

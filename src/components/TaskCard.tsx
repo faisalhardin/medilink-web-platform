@@ -128,7 +128,7 @@ function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
           <p
             className={`mt-1 text-[12px] ${
               roomClearedFlash
-                ? 'inline-flex rounded-full bg-[#E8F1FF] px-2.5 py-1 font-medium text-[#0B57D0]'
+                ? 'inline-flex rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700'
                 : 'text-[#5C6B80]'
             }`}
           >

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JourneyPointRooms } from '@models/servicePoint';
-import { runVisitRoomMove, type VisitRoomMoveHost } from './visitRoomMove';
+import { runVisitRoomMove, visitHadRoom, type VisitRoomMoveHost } from './visitRoomMove';
 
 const UpdatePatientVisit = vi.fn();
 const getJourneyPointRooms = vi.fn();
@@ -24,6 +24,34 @@ function hostStub() {
     openPicker: vi.fn<VisitRoomMoveHost['openPicker']>(),
   };
 }
+
+const roomRequired = {
+  response: {
+    status: 400,
+    data: {
+      error_messages: [{ error_name: 'room_required', error_description: 'x' }],
+    },
+  },
+};
+
+const roomNotInColumn = {
+  response: {
+    status: 400,
+    data: {
+      error_messages: [
+        { error_name: 'room_not_in_column', error_description: 'x' },
+      ],
+    },
+  },
+};
+
+describe('visitHadRoom', () => {
+  it('is true only for a positive service_point_id', () => {
+    expect(visitHadRoom({ service_point_id: 3 })).toBe(true);
+    expect(visitHadRoom({ service_point_id: 0 })).toBe(false);
+    expect(visitHadRoom({})).toBe(false);
+  });
+});
 
 describe('runVisitRoomMove', () => {
   beforeEach(() => {
@@ -68,14 +96,7 @@ describe('runVisitRoomMove', () => {
   });
 
   it('opens picker only on room_required with a fresh room list', async () => {
-    UpdatePatientVisit.mockRejectedValueOnce({
-      response: {
-        status: 400,
-        data: {
-          error_messages: [{ error_name: 'room_required', error_description: 'x' }],
-        },
-      },
-    });
+    UpdatePatientVisit.mockRejectedValueOnce(roomRequired);
     getJourneyPointRooms.mockResolvedValueOnce(
       rooms([
         { id: 1, name: 'A', is_clinical: false },
@@ -96,17 +117,28 @@ describe('runVisitRoomMove', () => {
     expect(host.onSuccess).not.toHaveBeenCalled();
   });
 
-  it('room_not_in_column refetches fresh and reopens the picker', async () => {
-    UpdatePatientVisit.mockRejectedValueOnce({
-      response: {
-        status: 400,
-        data: {
-          error_messages: [
-            { error_name: 'room_not_in_column', error_description: 'x' },
-          ],
-        },
-      },
+  it('room_required with an empty refresh restores once with no_rooms', async () => {
+    UpdatePatientVisit.mockRejectedValue(roomRequired);
+    getJourneyPointRooms.mockResolvedValue(rooms([]));
+    const host = hostStub();
+
+    await runVisitRoomMove(
+      { visitId: 7, journeyPointId: 'jp', hadRoom: false },
+      host
+    );
+
+    expect(UpdatePatientVisit).toHaveBeenCalledTimes(1);
+    expect(host.onRestore).toHaveBeenCalledTimes(1);
+    expect(host.onRestore).toHaveBeenCalledWith({
+      showError: true,
+      reason: 'no_rooms',
     });
+    expect(host.openPicker).not.toHaveBeenCalled();
+    expect(host.onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('room_not_in_column refetches fresh and reopens the picker', async () => {
+    UpdatePatientVisit.mockRejectedValueOnce(roomNotInColumn);
     getJourneyPointRooms.mockResolvedValueOnce(
       rooms([{ id: 3, name: 'C', is_clinical: true }])
     );
@@ -121,18 +153,9 @@ describe('runVisitRoomMove', () => {
     expect(host.openPicker.mock.calls[0][0].hint).toBe('room_not_in_column');
   });
 
-  it('room_not_in_column with an empty refresh resends without a room id', async () => {
+  it('room_not_in_column with an empty refresh resends without a room id once', async () => {
     UpdatePatientVisit
-      .mockRejectedValueOnce({
-        response: {
-          status: 400,
-          data: {
-            error_messages: [
-              { error_name: 'room_not_in_column', error_description: 'x' },
-            ],
-          },
-        },
-      })
+      .mockRejectedValueOnce(roomNotInColumn)
       .mockResolvedValueOnce(undefined);
     getJourneyPointRooms
       .mockResolvedValueOnce(rooms([]))
@@ -150,15 +173,24 @@ describe('runVisitRoomMove', () => {
     expect(host.openPicker).not.toHaveBeenCalled();
   });
 
+  it('second empty room_not_in_column after bare resend restores once', async () => {
+    UpdatePatientVisit.mockRejectedValue(roomNotInColumn);
+    getJourneyPointRooms.mockResolvedValue(rooms([]));
+    const host = hostStub();
+
+    await runVisitRoomMove(
+      { visitId: 7, journeyPointId: 'jp', hadRoom: true },
+      host
+    );
+
+    expect(UpdatePatientVisit).toHaveBeenCalledTimes(2);
+    expect(host.onRestore).toHaveBeenCalledTimes(1);
+    expect(host.onRestore).toHaveBeenCalledWith({ showError: true });
+    expect(host.openPicker).not.toHaveBeenCalled();
+  });
+
   it('generic failure after the picker restores once with showError', async () => {
-    UpdatePatientVisit.mockRejectedValueOnce({
-      response: {
-        status: 400,
-        data: {
-          error_messages: [{ error_name: 'room_required', error_description: 'x' }],
-        },
-      },
-    });
+    UpdatePatientVisit.mockRejectedValueOnce(roomRequired);
     getJourneyPointRooms.mockResolvedValueOnce(
       rooms([
         { id: 1, name: 'A', is_clinical: false },
@@ -184,14 +216,7 @@ describe('runVisitRoomMove', () => {
   });
 
   it('refetch failure restores with showError', async () => {
-    UpdatePatientVisit.mockRejectedValueOnce({
-      response: {
-        status: 400,
-        data: {
-          error_messages: [{ error_name: 'room_required', error_description: 'x' }],
-        },
-      },
-    });
+    UpdatePatientVisit.mockRejectedValueOnce(roomRequired);
     getJourneyPointRooms.mockRejectedValueOnce(new Error('network'));
     const host = hostStub();
 

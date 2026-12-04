@@ -116,8 +116,10 @@ export function MoveVisitJourneyPointModal({
     !isLoadingPoints &&
     pickerStep === null;
 
-  const finishMove = () => {
-    showSuccessToast(t('journey.moveSuccess'));
+  const finishMove = (roomCleared = false) => {
+    showSuccessToast(
+      roomCleared ? t('servicePoint.room_cleared') : t('journey.moveSuccess')
+    );
     dispatchPatientVisitUpdated();
     onMoved();
     closeModal();
@@ -164,12 +166,14 @@ export function MoveVisitJourneyPointModal({
         {
           onRestore: (opts) => {
             setPickerStep(null);
-            if (opts?.showError) {
+            if (opts?.reason === 'no_rooms') {
+              showErrorToast(t('servicePoint.column_no_rooms'));
+            } else if (opts?.showError) {
               showErrorToast(t('journey.moveFailed'));
             }
           },
-          onSuccess: () => {
-            finishMove();
+          onSuccess: ({ roomCleared }) => {
+            finishMove(roomCleared);
           },
           openPicker: (request) => {
             setPickerStep({

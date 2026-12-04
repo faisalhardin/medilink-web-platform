@@ -29,7 +29,11 @@ import { formatDateTimeForAPI, formatDateTimeWithOffset } from "@utils/common";
 import { PATIENT_VISIT_UPDATED_EVENT } from "@utils/visitEvents";
 import { showErrorToast } from "@utils/toast";
 import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
-import { runVisitRoomMove, type VisitRoomPickerRequest } from "@utils/visitRoomMove";
+import {
+  runVisitRoomMove,
+  visitHadRoom,
+  type VisitRoomPickerRequest,
+} from "@utils/visitRoomMove";
 import { useTranslation } from "react-i18next";
 
 // Function to map PatientVisit to PatientVisitTask
@@ -46,6 +50,7 @@ function mapPatientVisitsToTasks(visits: PatientVisit[]): PatientVisitTask[] {
       update_time: visit.update_time,
       patient_name: visit.name,
       service_point_name: visit.service_point_name,
+      service_point_id: visit.service_point_id,
       sex: visit.sex,
       columnId: columnId,
       column_update_time: visit.column_update_time,
@@ -186,6 +191,11 @@ function KanbanBoard() {
         onCancel: () => void;
       }
     ) => {
+      // ModalContext stacks; pop a prior drag picker before pushing a refresh.
+      if (dragPickerOpenRef.current) {
+        dragPickerSettledRef.current = true;
+        closeModal();
+      }
       dragPickerSettledRef.current = false;
       dragPickerOpenRef.current = true;
       openModal(
@@ -595,7 +605,7 @@ function KanbanBoard() {
 
       const restore = () => setTasks(localPrevTask);
       const prevTask = localPrevTask[prevIndex];
-      const hadRoom = Boolean(prevTask?.service_point_name);
+      const hadRoom = visitHadRoom(prevTask ?? {});
 
       void runVisitRoomMove(
         {
@@ -606,7 +616,9 @@ function KanbanBoard() {
         {
           onRestore: (opts) => {
             restore();
-            if (opts?.showError) {
+            if (opts?.reason === 'no_rooms') {
+              showErrorToast(t('servicePoint.column_no_rooms'));
+            } else if (opts?.showError) {
               showErrorToast(t('journey.moveFailed'));
             }
             if (dragPickerOpenRef.current) {

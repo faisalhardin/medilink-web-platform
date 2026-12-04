@@ -15,8 +15,10 @@ export type VisitRoomPickerRequest = {
 };
 
 export type VisitRoomMoveRestoreOpts = {
-  /** When true, hosts should show journey.moveFailed. Cancel is silent. */
+  /** When true, hosts should show an error toast. Cancel is silent. */
   showError?: boolean;
+  /** Empty column after room_required — hosts show the manager-link copy. */
+  reason?: 'no_rooms';
 };
 
 export type VisitRoomMoveHost = {
@@ -29,6 +31,13 @@ export type VisitRoomMoveHost = {
     }
   ) => void;
 };
+
+/** True when the visit currently points at a room (numeric id > 0). */
+export function visitHadRoom(visit: {
+  service_point_id?: number | null;
+}): boolean {
+  return typeof visit.service_point_id === 'number' && visit.service_point_id > 0;
+}
 
 export function buildVisitMovePayload(input: {
   visitId: number;
@@ -62,7 +71,10 @@ async function refreshColumnRooms(journeyPointId: string): Promise<JourneyPointR
   return getJourneyPointRooms(journeyPointId, { fresh: true });
 }
 
-/** Backend stores null on 0-room columns; confirm via a fresh column list after a bare PATCH. */
+/**
+ * PATCH returns only "ok". Infer cleared from a fresh 0-room column list
+ * after a bare PATCH when the visit had a room.
+ */
 async function detectRoomCleared(
   journeyPointId: string,
   hadRoom: boolean,
@@ -81,7 +93,8 @@ async function openPickerOrResubmitEmpty(
   journeyPointId: string,
   hint: VisitRoomPickerRequest['hint'],
   host: VisitRoomMoveHost,
-  retry: (servicePointId?: number) => Promise<void>
+  retry: (servicePointId?: number) => Promise<void>,
+  emptyResubmit: { used: boolean }
 ): Promise<void> {
   let refreshed: JourneyPointRooms;
   try {
@@ -92,6 +105,17 @@ async function openPickerOrResubmitEmpty(
   }
 
   if (refreshed.items.length === 0) {
+    // room_required + empty: restore — never open an empty picker or loop.
+    if (hint === 'picker_required') {
+      host.onRestore({ showError: true, reason: 'no_rooms' });
+      return;
+    }
+    // room_not_in_column + empty: one bare clear; a second empty fails closed.
+    if (emptyResubmit.used) {
+      host.onRestore({ showError: true });
+      return;
+    }
+    emptyResubmit.used = true;
     await retry(undefined);
     return;
   }
@@ -108,7 +132,8 @@ async function handleMoveFailure(
   error: unknown,
   journeyPointId: string,
   host: VisitRoomMoveHost,
-  retry: (servicePointId?: number) => Promise<void>
+  retry: (servicePointId?: number) => Promise<void>,
+  emptyResubmit: { used: boolean }
 ): Promise<void> {
   if (getApiErrorStatus(error) === 404) {
     host.onRestore({ showError: true });
@@ -117,12 +142,24 @@ async function handleMoveFailure(
 
   const parsed = parseServicePointError(error);
   if (parsed?.name === 'room_required') {
-    await openPickerOrResubmitEmpty(journeyPointId, 'picker_required', host, retry);
+    await openPickerOrResubmitEmpty(
+      journeyPointId,
+      'picker_required',
+      host,
+      retry,
+      emptyResubmit
+    );
     return;
   }
 
   if (parsed?.name === 'room_not_in_column') {
-    await openPickerOrResubmitEmpty(journeyPointId, 'room_not_in_column', host, retry);
+    await openPickerOrResubmitEmpty(
+      journeyPointId,
+      'room_not_in_column',
+      host,
+      retry,
+      emptyResubmit
+    );
     return;
   }
 
@@ -130,8 +167,8 @@ async function handleMoveFailure(
 }
 
 /**
- * PATCH the move without a room id first. Backend resolveStepRoom decides:
- * 0 rooms → null, 1 room → auto, 2+ → 400 room_required (picker with fresh rooms).
+ * Save the move with no room id. Backend clears, auto-fills one room, or
+ * returns room_required / room_not_in_column — then we open a fresh picker.
  */
 export async function runVisitRoomMove(
   input: {
@@ -144,6 +181,7 @@ export async function runVisitRoomMove(
   host: VisitRoomMoveHost
 ): Promise<void> {
   const pointId = input.journeyPointId;
+  const emptyResubmit = { used: false };
 
   const submit = async (servicePointId?: number) => {
     try {
@@ -153,10 +191,20 @@ export async function runVisitRoomMove(
         boardId: input.boardId,
         servicePointId,
       });
-      const roomCleared = await detectRoomCleared(pointId, input.hadRoom, servicePointId);
+      const roomCleared = await detectRoomCleared(
+        pointId,
+        input.hadRoom,
+        servicePointId
+      );
       host.onSuccess({ roomCleared });
     } catch (error) {
-      await handleMoveFailure(error, pointId, host, (id) => submit(id));
+      await handleMoveFailure(
+        error,
+        pointId,
+        host,
+        (id) => submit(id),
+        emptyResubmit
+      );
     }
   };
 
