@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { Patient as PatientModel, InsertPatientVisitPayload } from "@models/patient";
@@ -10,7 +10,7 @@ import { EditorComponent } from "./EditorComponent";
 import { VisitRoomPickerModal } from "./VisitRoomPickerModal";
 import type { VisitRoomPickerHint } from "./VisitRoomPickerModal";
 import { formatDate } from "@utils/common";
-import { runVisitCreate } from "@utils/visitRoomCreate";
+import { createVisitCreateController } from "@utils/visitRoomCreate";
 import type { JourneyPointRoomItem } from "@utils/visitRoomMove";
 import { showErrorToast } from "@utils/toast";
 import EyeIcon from "assets/icons/EyeIcon";
@@ -36,6 +36,7 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
     onConfirm: (servicePointId: number) => Promise<void>;
   } | null>(null);
 
+  const createCtrl = useRef(createVisitCreateController());
   const { closeModal } = useModal();
   const patientDrawer = useDrawer();
   const registerPatientDrawer = useDrawer();
@@ -52,7 +53,7 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
   const onSubmit = async (data: InsertPatientVisitPayload) => {
     setIsLoading(true);
     try {
-      await runVisitCreate(data, {
+      await createCtrl.current.run(data, {
         onSuccess: () => {
           setRoomPicker(null);
           reset();
@@ -235,7 +236,6 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
         position="right"
       >
         <PatientListComponent
-          journey_board_id={Number(journeyPointID) || undefined}
           isInDrawer={true}
           onPatientSelect={(patient: PatientModel) => {
             setSelectedPatient(patient);
@@ -278,7 +278,9 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
           onConfirm={async (servicePointId) => {
             setIsLoading(true);
             try {
-              await roomPicker.onConfirm(servicePointId);
+              await createCtrl.current.confirm(() =>
+                roomPicker.onConfirm(servicePointId)
+              );
             } finally {
               setIsLoading(false);
             }

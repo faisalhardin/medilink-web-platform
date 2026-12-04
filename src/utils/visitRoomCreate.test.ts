@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   classifyCreateVisitRoomError,
+  createVisitCreateController,
   fetchFreshCreateRooms,
   runVisitCreate,
   type VisitCreateHost,
@@ -224,5 +225,75 @@ describe('runVisitCreate', () => {
     await Promise.all([c1, c2, runDone]);
     expect(InsertPatientVisit).toHaveBeenCalledTimes(2);
     expect(host.onSuccess).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createVisitCreateController', () => {
+  beforeEach(() => {
+    InsertPatientVisit.mockReset();
+    getJourneyPointRooms.mockReset();
+  });
+
+  it('overlapping run calls send exactly one POST', async () => {
+    let resolveFirst!: () => void;
+    InsertPatientVisit.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = () => resolve(null);
+        })
+    );
+    const ctrl = createVisitCreateController();
+    const host = hostStub();
+    const p1 = ctrl.run(basePayload, host);
+    const p2 = ctrl.run(basePayload, host);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(1);
+    expect(await p2).toBe(false);
+    resolveFirst();
+    expect(await p1).toBe(true);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(1);
+    expect(host.onSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a run settles a second run can POST again', async () => {
+    InsertPatientVisit.mockResolvedValue(null);
+    const ctrl = createVisitCreateController();
+    const host = hostStub();
+    expect(await ctrl.run(basePayload, host)).toBe(true);
+    expect(await ctrl.run(basePayload, host)).toBe(true);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(2);
+  });
+
+  it('confirm and a new run racing send exactly one POST', async () => {
+    InsertPatientVisit.mockRejectedValueOnce(err('room_required'));
+    getJourneyPointRooms.mockResolvedValueOnce(
+      rooms([{ id: 1, name: 'A', is_clinical: false }])
+    );
+
+    const ctrl = createVisitCreateController();
+    const host = hostStub();
+    let rawConfirm: ((id: number) => Promise<void>) | undefined;
+    host.openPicker.mockImplementation((req) => {
+      rawConfirm = req.onConfirm;
+    });
+
+    expect(await ctrl.run(basePayload, host)).toBe(true);
+    expect(rawConfirm).toBeDefined();
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(1);
+
+    let resolvePost!: () => void;
+    InsertPatientVisit.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePost = () => resolve(null);
+        })
+    );
+
+    const pConfirm = ctrl.confirm(() => rawConfirm!(1));
+    const pRun = ctrl.run(basePayload, host);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(2); // prior create + one winner
+    resolvePost();
+    const [confirmOk, runOk] = await Promise.all([pConfirm, pRun]);
+    expect([confirmOk, runOk].filter(Boolean)).toHaveLength(1);
+    expect(InsertPatientVisit).toHaveBeenCalledTimes(2);
   });
 });

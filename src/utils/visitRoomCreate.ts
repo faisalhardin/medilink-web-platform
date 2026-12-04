@@ -68,8 +68,8 @@ export function classifyCreateVisitRoomError(
 /**
  * Create a visit with no room id. Backend resolveStepRoom auto-fills, clears,
  * or returns room_required / room_not_in_column — then we open a fresh picker.
- * A sync `submitting` flag blocks overlapping POST /v1/visit calls (double
- * submit / double confirm).
+ * A sync `submitting` flag blocks overlapping POST /v1/visit calls within one
+ * run (double confirm). Cross-submit races use createVisitCreateController.
  */
 export async function runVisitCreate(
   payload: InsertPatientVisitPayload,
@@ -128,4 +128,33 @@ export async function runVisitCreate(
   };
 
   await submit(base);
+}
+
+/**
+ * One create session gate across form submits and picker confirms.
+ * Survives React isLoading lag so two fast clicks cannot POST twice.
+ */
+export function createVisitCreateController() {
+  let inFlight = false;
+
+  async function withGate(fn: () => Promise<void>): Promise<boolean> {
+    if (inFlight) return false;
+    inFlight = true;
+    try {
+      await fn();
+      return true;
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  return {
+    run(payload: InsertPatientVisitPayload, host: VisitCreateHost) {
+      return withGate(() => runVisitCreate(payload, host));
+    },
+    /** After run returns with the picker open; blocks overlapping run(). */
+    confirm(doConfirm: () => Promise<void>) {
+      return withGate(doConfirm);
+    },
+  };
 }
