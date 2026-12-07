@@ -8,6 +8,10 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { ChevronDownIcon } from '@heroicons/react/20/solid'
 import { ModalLink } from "./ModalLink";
 import { formatDateTimeHHmm } from "@utils/common";
+import {
+  visitSatuSehatStatusKey,
+  visitSatuSehatStatusLabel,
+} from "@utils/visitSatuSehatStatus";
 import { t } from "i18next";
 import GenderBadge from "@components/GenderBadge";
 
@@ -137,6 +141,11 @@ function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
               : task.service_point_name}
           </p>
         )}
+        {visitSatuSehatStatusKey(task.encounter_sync_status) ? (
+          <p className="mt-1 text-[12px] text-red-600">
+            {visitSatuSehatStatusLabel(task.encounter_sync_status, t)}
+          </p>
+        ) : null}
       </div>
 
     </div>

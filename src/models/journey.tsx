@@ -30,6 +30,8 @@ export type PatientVisitTask = {
     columnId: Id;
     notes?: string;
     status?: string;
+    /** SATUSEHAT encounter sync state (SH-4). Prefer over status for labels. */
+    encounter_sync_status?: string;
     patient_name?: string;
     create_time?: string;
     update_time?: string;

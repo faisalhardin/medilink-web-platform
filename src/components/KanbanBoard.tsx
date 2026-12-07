@@ -49,6 +49,7 @@ function mapPatientVisitsToTasks(visits: PatientVisit[]): PatientVisitTask[] {
       id: visit.id,
       notes: visit.notes,
       status: visit.status,
+      encounter_sync_status: visit.encounter_sync_status,
       create_time: visit.create_time,
       update_time: visit.update_time,
       patient_name: visit.name,
@@ -436,7 +437,7 @@ function KanbanBoard() {
     openModal(
       <Suspense fallback={<div>Loading...</div>}>
         {React.createElement(VisitFormComponent, {
-          journeyPointID: columnId as number
+          journeyPointID: String(columnId),
         })}
       </Suspense>,
       () => {

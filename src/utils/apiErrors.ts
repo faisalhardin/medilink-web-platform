@@ -121,12 +121,26 @@ function isPatientVisitPatchUrl(error: unknown): boolean {
   return /\/v1\/visit\/\d+(?:\/|$|\?)/.test(path);
 }
 
-/** Room move errors on visit PATCH are shown in the picker or handled with snap-back. */
+/** POST /v1/visit (create) — no numeric id segment. */
+function isPatientVisitCreateUrl(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const cfg = (error as AxiosErrorLike).config;
+  const raw = `${cfg?.baseURL ?? ''}${cfg?.url ?? ''}`;
+  const path = raw.replace(/^https?:\/\/[^/]+/i, '');
+  return /\/v1\/visit\/?$/.test(path) || /\/v1\/visit\/?\?/.test(path);
+}
+
+/**
+ * Room errors on visit PATCH (move) or POST (create) are shown in the picker
+ * or handled locally — skip the global toast for those two names only.
+ */
 export function shouldSkipVisitRoomMoveErrorReport(error: unknown): boolean {
-  if (!isPatientVisitPatchUrl(error)) return false;
+  if (!isPatientVisitPatchUrl(error) && !isPatientVisitCreateUrl(error)) {
+    return false;
+  }
   const parsed = parseServicePointError(error);
   return (
-  parsed?.name === 'room_required' || parsed?.name === 'room_not_in_column'
+    parsed?.name === 'room_required' || parsed?.name === 'room_not_in_column'
   );
 }
 
