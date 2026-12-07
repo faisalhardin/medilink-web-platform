@@ -52,27 +52,25 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
 
   const onSubmit = async (data: InsertPatientVisitPayload) => {
     setIsLoading(true);
-    try {
-      await createCtrl.current.run(data, {
-        onSuccess: () => {
-          setRoomPicker(null);
-          reset();
-          if (closeModal) closeModal();
-        },
-        onError: () => {
-          showErrorToast(t('patient.registerVisitFailed'));
-        },
-        onNoRooms: () => {
-          showErrorToast(t('servicePoint.column_no_rooms'));
-          setRoomPicker(null);
-        },
-        openPicker: ({ rooms, hint, onConfirm }) => {
-          setRoomPicker({ rooms, hint, onConfirm });
-        },
-      });
-    } finally {
-      setIsLoading(false);
-    }
+    const started = await createCtrl.current.run(data, {
+      onSuccess: () => {
+        setRoomPicker(null);
+        reset();
+        if (closeModal) closeModal();
+      },
+      onError: () => {
+        showErrorToast(t('patient.registerVisitFailed'));
+      },
+      onNoRooms: () => {
+        showErrorToast(t('servicePoint.column_no_rooms'));
+        setRoomPicker(null);
+      },
+      openPicker: ({ rooms, hint, onConfirm }) => {
+        setRoomPicker({ rooms, hint, onConfirm });
+      },
+    });
+    // Gate rejected: leave spinner up for the in-flight owner.
+    if (started) setIsLoading(false);
   };
 
   return (
@@ -277,13 +275,10 @@ export function VisitFormComponent({ journeyPointID }: PatientVisitRegistrationP
           onCancel={() => setRoomPicker(null)}
           onConfirm={async (servicePointId) => {
             setIsLoading(true);
-            try {
-              await createCtrl.current.confirm(() =>
-                roomPicker.onConfirm(servicePointId)
-              );
-            } finally {
-              setIsLoading(false);
-            }
+            const started = await createCtrl.current.confirm(() =>
+              roomPicker.onConfirm(servicePointId)
+            );
+            if (started) setIsLoading(false);
           }}
         />
       ) : null}
