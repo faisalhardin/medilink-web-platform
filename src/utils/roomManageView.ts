@@ -105,18 +105,21 @@ export function linkedColumnChips(
   });
 }
 
-export type InstitutionTab = 'profile' | 'rooms';
+export type InstitutionTab = 'profile' | 'rooms' | 'satusehat';
 
 /**
  * Institution tab from the URL. `?tab=rooms` or a `?room=` deep-link opens Rooms,
- * but only for users who can manage rooms; everyone else stays on Profile.
+ * `?tab=satusehat` opens the SATUSEHAT stub. Only for users who can manage rooms;
+ * everyone else stays on Profile.
  */
 export function resolveInstitutionTab(
   params: URLSearchParams,
   canManage: boolean
 ): InstitutionTab {
   if (!canManage) return 'profile';
-  return params.get('tab') === 'rooms' || params.has('room') ? 'rooms' : 'profile';
+  const tab = params.get('tab');
+  if (tab === 'satusehat') return 'satusehat';
+  return tab === 'rooms' || params.has('room') ? 'rooms' : 'profile';
 }
 
 /** `?room=` deep-link. Non-positive / non-integer values are ignored. */

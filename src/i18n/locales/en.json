@@ -340,6 +340,29 @@
     "create_required": "Choose a room to finish creating this visit",
     "not_ready": "Room not set up for SATUSEHAT",
     "room_not_in_column": "That room is no longer linked to this column. Choose again.",
+    "clinical": "Clinical room",
+    "clinical_off_confirm": "This room's SATUSEHAT Location will be inactivated. Continue?",
+    "go_satusehat": "Sync is managed on the SATUSEHAT tab",
+    "satusehat_tab": "SATUSEHAT",
+    "satusehat_stub": "Room Location sync actions will live here. Sync N and Clear are not on the Rooms tab.",
+    "sync": {
+      "null": "Not created",
+      "pending": "Pending",
+      "processing": "Processing",
+      "synced": "Synced",
+      "failed": "Failed",
+      "inactive": "Inactive",
+      "job": {
+        "create": "Creating…",
+        "update": "Updating…",
+        "inactivate": "Deactivating…"
+      },
+      "failure": {
+        "needs_fixing": "Needs fixing: check the room data or SATUSEHAT credentials, then retry.",
+        "retries_exhausted": "SATUSEHAT was unavailable. Try again."
+      },
+      "retry": "Retry"
+    },
     "errors": {
       "name_required": "Room name is required.",
       "name_taken": "A room with this name already exists.",

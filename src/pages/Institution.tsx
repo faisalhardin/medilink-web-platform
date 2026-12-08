@@ -14,8 +14,7 @@ const Institution = () => {
   const user = getStorageUser();
   const canViewStatistics = hasPermission(user, PERMISSIONS.product.statistics);
   const showRoomsManage = canManageRooms(user);
-  // Tab lives in the URL (?tab=rooms) so a reload keeps the active tab and
-  // SATUSEHAT can add its own tab later without new state.
+  // Tab lives in the URL (?tab=rooms|satusehat) so a reload keeps the active tab.
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = resolveInstitutionTab(searchParams, showRoomsManage);
 
@@ -23,12 +22,13 @@ const Institution = () => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
+        next.delete('room');
         if (tab === 'rooms') {
           next.set('tab', 'rooms');
+        } else if (tab === 'satusehat') {
+          next.set('tab', 'satusehat');
         } else {
-          // Drop the deep-link too, or ?room= would pull the user back to Rooms.
           next.delete('tab');
-          next.delete('room');
         }
         return next;
       },
@@ -56,12 +56,23 @@ const Institution = () => {
             isActive={activeTab === 'rooms'}
             onClick={() => selectTab('rooms')}
           />
+          <FolderTab
+            label={t('servicePoint.satusehat_tab')}
+            isActive={activeTab === 'satusehat'}
+            onClick={() => selectTab('satusehat')}
+          />
         </div>
       )}
 
       {showRoomsManage && activeTab === 'rooms' ? (
         <div className="px-6 pb-6 pt-2">
           <RoomsManageTab />
+        </div>
+      ) : showRoomsManage && activeTab === 'satusehat' ? (
+        <div className="px-6 pb-6 pt-2">
+          <p className="rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center text-sm text-gray-600">
+            {t('servicePoint.satusehat_stub')}
+          </p>
         </div>
       ) : (
         <InstitutionProfileComponent />
