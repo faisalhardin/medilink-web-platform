@@ -92,7 +92,7 @@ describe('getRoomSyncBadge', () => {
       },
     },
     {
-      name: 'failed with null failure_kind still offers retry',
+      name: 'failed with null failure_kind has no detail key',
       location: loc({ sync_status: 'failed', failure_kind: null }),
       isClinical: true,
       want: { primaryKey: 'servicePoint.sync.failed' },
