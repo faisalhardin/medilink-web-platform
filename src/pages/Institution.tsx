@@ -8,15 +8,21 @@ import { getStorageUser } from '@utils/storage';
 import { canManageRooms, hasPermission } from '@utils/permissions';
 import { PERMISSIONS } from 'constants/permissions';
 import { resolveInstitutionTab, type InstitutionTab } from '@utils/roomManageView';
+import { isRoomClinicalSwitchEnabled } from '@utils/roomSyncBadge';
 
 const Institution = () => {
   const { t } = useTranslation();
   const user = getStorageUser();
   const canViewStatistics = hasPermission(user, PERMISSIONS.product.statistics);
   const showRoomsManage = canManageRooms(user);
+  const clinicalFeaturesEnabled = isRoomClinicalSwitchEnabled();
   // Tab lives in the URL (?tab=rooms|satusehat) so a reload keeps the active tab.
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = resolveInstitutionTab(searchParams, showRoomsManage);
+  const activeTab = resolveInstitutionTab(
+    searchParams,
+    showRoomsManage,
+    clinicalFeaturesEnabled
+  );
 
   const selectTab = (tab: InstitutionTab) => {
     setSearchParams(
@@ -25,7 +31,7 @@ const Institution = () => {
         next.delete('room');
         if (tab === 'rooms') {
           next.set('tab', 'rooms');
-        } else if (tab === 'satusehat') {
+        } else if (tab === 'satusehat' && clinicalFeaturesEnabled) {
           next.set('tab', 'satusehat');
         } else {
           next.delete('tab');
@@ -56,11 +62,13 @@ const Institution = () => {
             isActive={activeTab === 'rooms'}
             onClick={() => selectTab('rooms')}
           />
-          <FolderTab
-            label={t('servicePoint.satusehat_tab')}
-            isActive={activeTab === 'satusehat'}
-            onClick={() => selectTab('satusehat')}
-          />
+          {clinicalFeaturesEnabled && (
+            <FolderTab
+              label={t('servicePoint.satusehat_tab')}
+              isActive={activeTab === 'satusehat'}
+              onClick={() => selectTab('satusehat')}
+            />
+          )}
         </div>
       )}
 
@@ -68,7 +76,7 @@ const Institution = () => {
         <div className="px-6 pb-6 pt-2">
           <RoomsManageTab />
         </div>
-      ) : showRoomsManage && activeTab === 'satusehat' ? (
+      ) : showRoomsManage && clinicalFeaturesEnabled && activeTab === 'satusehat' ? (
         <div className="px-6 pb-6 pt-2">
           <p className="rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center text-sm text-gray-600">
             {t('servicePoint.satusehat_stub')}

@@ -78,33 +78,15 @@ type ClinicalOffDialog =
 
 const CHIP_LIMIT = 3;
 
-function RoomSyncBadgeLive({
-  room,
-  onGoSatuSehat,
-}: {
-  room: ServicePoint;
-  onGoSatuSehat: () => void;
-}) {
+/** Plain text badge. Live-region status stays on the clearing message only (FE review). */
+function RoomSyncBadgeLive({ room }: { room: ServicePoint }) {
   const { t } = useTranslation();
   const badge = getRoomSyncBadge(room.location, room.is_clinical);
   if (!badge) return null;
   return (
-    <span
-      role="status"
-      aria-atomic="true"
-      className="flex flex-col items-end gap-0.5 text-xs text-gray-600"
-    >
+    <span className="flex flex-col items-end gap-0.5 text-xs text-gray-600">
       <span>{t(badge.primaryKey)}</span>
       {badge.detailKey && <span>{t(badge.detailKey)}</span>}
-      {badge.showRetry && (
-        <button
-          type="button"
-          onClick={onGoSatuSehat}
-          className="text-blue-700 underline hover:text-blue-900"
-        >
-          {t('servicePoint.sync.retry')}
-        </button>
-      )}
     </span>
   );
 }
@@ -214,6 +196,8 @@ export default function RoomsManageTab() {
         { skipErrorReport: true }
       );
       dispatch({ type: 'fetch_ok', rooms });
+      // Clearing is after-click only until SH-2 exposes it on the list; drop sticky blocks on refetch.
+      setClearingRoomIds(new Set());
       return rooms;
     } catch (error) {
       dispatch({ type: 'http_error', kind: classifyManageHttpError(error) });
@@ -259,19 +243,16 @@ export default function RoomsManageTab() {
   const applyClinical = async (room: ServicePoint, is_clinical: boolean) => {
     setClinicalBusyId(room.id);
     try {
-      await patchServicePoint(room.id, { is_clinical });
+      await patchServicePoint(room.id, { is_clinical }, { skipErrorReport: true });
       setClinicalOff({ phase: 'closed' });
-      setClearingRoomIds((prev) => {
-        if (!prev.has(room.id)) return prev;
-        const next = new Set(prev);
-        next.delete(room.id);
-        return next;
-      });
       await loadList();
     } catch (error) {
       const parsed = parseServicePointError(error);
       if (parsed?.name === 'clearing') {
-        setClearingRoomIds((prev) => new Set(prev).add(room.id));
+        // Clearing 409 only applies when turning clinical on (PM / BE).
+        if (is_clinical) {
+          setClearingRoomIds((prev) => new Set(prev).add(room.id));
+        }
         setClinicalOff({ phase: 'closed' });
         return;
       }
@@ -554,15 +535,17 @@ export default function RoomsManageTab() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={goSatuSehat}
-          className="text-sm text-blue-700 underline hover:text-blue-900"
-        >
-          {t('servicePoint.go_satusehat')}
-        </button>
-      </div>
+      {clinicalSwitchEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={goSatuSehat}
+            className="text-sm text-blue-700 underline hover:text-blue-900"
+          >
+            {t('servicePoint.go_satusehat')}
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -661,7 +644,7 @@ export default function RoomsManageTab() {
                       )}
                   </div>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-gray-500">
-                    <RoomSyncBadgeLive room={room} onGoSatuSehat={goSatuSehat} />
+                    {clinicalSwitchEnabled && <RoomSyncBadgeLive room={room} />}
                     {clinicalSwitchEnabled && !room.archived && (
                       <label className="flex items-center gap-1.5 text-xs text-gray-700">
                         <input
@@ -743,7 +726,7 @@ export default function RoomsManageTab() {
             onClick={(event) => event.stopPropagation()}
           >
             <h2 id="clinical-off-title" className="text-lg font-semibold text-gray-900">
-              {t('servicePoint.clinical')}
+              {t('servicePoint.clinical_off_title')}
             </h2>
             <p className="mt-3 text-sm text-gray-600">
               {t('servicePoint.clinical_off_confirm')}
@@ -763,7 +746,7 @@ export default function RoomsManageTab() {
                 disabled={clinicalOff.submitting}
                 className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
               >
-                {t('servicePoint.save')}
+                {t('servicePoint.clinical_off_action')}
               </button>
             </div>
           </div>

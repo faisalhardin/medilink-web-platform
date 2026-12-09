@@ -76,7 +76,6 @@ describe('getRoomSyncBadge', () => {
       want: {
         primaryKey: 'servicePoint.sync.failed',
         detailKey: 'servicePoint.sync.failure.needs_fixing',
-        showRetry: true,
       },
     },
     {
@@ -90,15 +89,15 @@ describe('getRoomSyncBadge', () => {
       want: {
         primaryKey: 'servicePoint.sync.failed',
         detailKey: 'servicePoint.sync.failure.retries_exhausted',
-        showRetry: true,
       },
     },
     {
       name: 'failed with null failure_kind still offers retry',
       location: loc({ sync_status: 'failed', failure_kind: null }),
       isClinical: true,
-      want: { primaryKey: 'servicePoint.sync.failed', showRetry: true },
+      want: { primaryKey: 'servicePoint.sync.failed' },
     },
+    // from_clear: R4.7 has no dedicated copy; pin that it does not change badge keys.
     {
       name: 'from_clear true does not change synced keys',
       location: loc({ sync_status: 'synced', from_clear: true }),
@@ -126,7 +125,6 @@ describe('getRoomSyncBadge', () => {
       want: {
         primaryKey: 'servicePoint.sync.failed',
         detailKey: 'servicePoint.sync.failure.needs_fixing',
-        showRetry: true,
       },
     },
   ])('$name', ({ location, isClinical, want }) => {

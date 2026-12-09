@@ -83,8 +83,13 @@ describe('resolveInstitutionTab', () => {
     expect(resolveInstitutionTab(params('tab=rooms'), true)).toBe('rooms');
   });
 
-  it('opens SATUSEHAT for ?tab=satusehat', () => {
-    expect(resolveInstitutionTab(params('tab=satusehat'), true)).toBe('satusehat');
+  it('opens SATUSEHAT for ?tab=satusehat when clinical features are on', () => {
+    expect(resolveInstitutionTab(params('tab=satusehat'), true, true)).toBe('satusehat');
+  });
+
+  it('treats ?tab=satusehat as profile when clinical features are off', () => {
+    expect(resolveInstitutionTab(params('tab=satusehat'), true, false)).toBe('profile');
+    expect(resolveInstitutionTab(params('tab=satusehat'), true)).toBe('profile');
   });
 
   it('opens Rooms for a ?room= deep-link without ?tab', () => {

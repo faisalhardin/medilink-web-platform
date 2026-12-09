@@ -114,11 +114,15 @@ export type InstitutionTab = 'profile' | 'rooms' | 'satusehat';
  */
 export function resolveInstitutionTab(
   params: URLSearchParams,
-  canManage: boolean
+  canManage: boolean,
+  clinicalFeaturesEnabled = false
 ): InstitutionTab {
   if (!canManage) return 'profile';
   const tab = params.get('tab');
-  if (tab === 'satusehat') return 'satusehat';
+  // Flag-off: treat ?tab=satusehat as profile so SH-2 UI never peeks through.
+  if (tab === 'satusehat') {
+    return clinicalFeaturesEnabled ? 'satusehat' : 'profile';
+  }
   return tab === 'rooms' || params.has('room') ? 'rooms' : 'profile';
 }
 

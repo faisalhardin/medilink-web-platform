@@ -1,10 +1,9 @@
 import type { ServicePointLocation } from '@models/servicePoint';
 
-/** i18n keys under servicePoint.sync.* — UI calls t(key). */
+/** i18n keys under servicePoint.sync.* — UI calls t(key). Retry waits on the real SATUSEHAT tab. */
 export type RoomSyncBadge = {
   primaryKey: string;
   detailKey?: string;
-  showRetry?: boolean;
 };
 
 const JOB_KEYS: Record<string, string> = {
@@ -46,17 +45,15 @@ export function getRoomSyncBadge(
       failure_kind != null ? FAILURE_KEYS[failure_kind] : undefined;
     return {
       primaryKey: 'servicePoint.sync.failed',
-      ...(detailKey ? { detailKey, showRetry: true } : { showRetry: true }),
+      ...(detailKey ? { detailKey } : {}),
     };
   }
 
-  if (
-    sync_status === 'synced' ||
-    sync_status === 'inactive'
-  ) {
+  if (sync_status === 'synced' || sync_status === 'inactive') {
     return { primaryKey: `servicePoint.sync.${sync_status}` };
   }
 
+  // BE maps unknown sync_status to location: null before the wire; keep a safe fallback.
   return { primaryKey: 'servicePoint.sync.null' };
 }
 

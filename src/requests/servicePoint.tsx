@@ -74,12 +74,16 @@ export async function createServicePoint(body: {
 export async function patchServicePoint(
   id: number,
   // is_clinical is required: the backend decodes a missing value as false.
-  body: { name?: string; is_clinical: boolean }
+  body: { name?: string; is_clinical: boolean },
+  options?: RequestOptions
 ): Promise<ServicePoint> {
   const response = await authedClient.patch(
     `${JOURNEY_URL_PATH}/service-point/${id}`,
     body,
-    { withCredentials: true }
+    {
+      withCredentials: true,
+      skipErrorReport: options?.skipErrorReport,
+    }
   );
   return data(response);
 }

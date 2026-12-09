@@ -784,6 +784,8 @@
     "not_ready": "Ruangan belum siap untuk SATUSEHAT",
     "room_not_in_column": "Ruangan tidak lagi terhubung ke kolom ini. Pilih lagi",
     "clinical": "Ruang klinis",
+    "clinical_off_title": "Matikan klinis",
+    "clinical_off_action": "Matikan klinis",
     "clinical_off_confirm": "Lokasi SATUSEHAT ruangan ini akan dinonaktifkan. Lanjutkan?",
     "go_satusehat": "Sinkronisasi diatur di tab SATUSEHAT",
     "satusehat_tab": "SATUSEHAT",
