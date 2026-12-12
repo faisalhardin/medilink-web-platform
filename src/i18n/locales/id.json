@@ -754,6 +754,7 @@
     "renameTitle": "Ubah nama ruangan",
     "nameLabel": "Nama ruangan",
     "namePlaceholder": "mis. Poli Umum",
+    "locationUpdateHint": "Menyimpan nama ini akan memperbarui Lokasi SATUSEHAT.",
     "boardLabel": "Papan",
     "boardFilterLabel": "Saring berdasarkan papan",
     "boardFilterAll": "Semua papan",

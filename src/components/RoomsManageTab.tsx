@@ -30,6 +30,7 @@ import {
   linkedColumnChips,
   parseRoomQuery,
   reduceRoomManageView,
+  showLocationUpdateHint,
   type RoomManageView,
 } from '@utils/roomManageView';
 import {
@@ -857,6 +858,8 @@ function RoomForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const showHint = form.mode === 'rename' && showLocationUpdateHint(form.room);
+  const locationHintId = 'room-name-location-update-hint';
 
   return (
     <form
@@ -879,10 +882,16 @@ function RoomForm({
           placeholder={t('servicePoint.namePlaceholder')}
           onChange={(e) => onChange({ ...form, name: e.target.value, error: null })}
           aria-invalid={form.error != null}
+          aria-describedby={showHint ? locationHintId : undefined}
           className={`w-full rounded-md border px-3 py-1.5 text-sm ${
             form.error ? 'border-red-400 bg-red-50' : 'border-gray-300'
           }`}
         />
+        {showHint && (
+          <p id={locationHintId} role="status" className="text-xs text-gray-600">
+            {t('servicePoint.locationUpdateHint')}
+          </p>
+        )}
         {form.error && (
           <p role="alert" className="text-xs text-red-600">
             {t(`servicePoint.errors.${form.error}`)}
