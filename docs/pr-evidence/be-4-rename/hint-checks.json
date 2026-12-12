@@ -1,0 +1,12 @@
+{
+  "liveNonClinicalHintCount": 0,
+  "liveFormText": "Rename room\n\nRoom name\nSave\nCancel",
+  "clinicalSyncedHint_en": 1,
+  "clinicalSyncedForm_en": "Rename room\n\nRoom name\n\nSaving this name will update the SATUSEHAT Location.\n\nSave\nCancel",
+  "clinicalPendingHint_en": 0,
+  "clinicalPendingForm_en": "Rename room\n\nRoom name\nSave\nCancel",
+  "clinicalSyncedHint_id": 1,
+  "clinicalSyncedForm_id": "Ubah nama ruangan\n\nNama ruangan\n\nMenyimpan nama ini akan memperbarui Lokasi SATUSEHAT.\n\nSimpan\nBatal",
+  "clinicalPendingHint_id": 0,
+  "clinicalPendingForm_id": "Ubah nama ruangan\n\nNama ruangan\nSimpan\nBatal"
+}
