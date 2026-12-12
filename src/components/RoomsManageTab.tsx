@@ -32,8 +32,14 @@ import {
   reduceRoomManageView,
   type RoomManageView,
 } from '@utils/roomManageView';
+import {
+  getRoomSyncBadge,
+  isRoomClinicalSwitchEnabled,
+  needsClinicalOffConfirm,
+} from '@utils/roomSyncBadge';
 
 const initialView: RoomManageView = { status: 'loading' };
+const clinicalSwitchEnabled = isRoomClinicalSwitchEnabled();
 
 /** Inline, field-level errors only — never toasted. */
 type FieldError = 'name_required' | 'name_taken' | 'clearing';
@@ -66,7 +72,24 @@ type ColumnsLinkDialog =
       error: 'cross_board' | 'load_failed' | 'generic' | null;
     };
 
+type ClinicalOffDialog =
+  | { phase: 'closed' }
+  | { phase: 'confirm'; room: ServicePoint; submitting: boolean };
+
 const CHIP_LIMIT = 3;
+
+/** Plain text badge. Live-region status stays on the clearing message only (FE review). */
+function RoomSyncBadgeLive({ room }: { room: ServicePoint }) {
+  const { t } = useTranslation();
+  const badge = getRoomSyncBadge(room.location, room.is_clinical);
+  if (!badge) return null;
+  return (
+    <span className="flex flex-col items-end gap-0.5 text-xs text-gray-600">
+      <span>{t(badge.primaryKey)}</span>
+      {badge.detailKey && <span>{t(badge.detailKey)}</span>}
+    </span>
+  );
+}
 
 function LinkedColumnChips({ columns }: { columns: { id: string; name: string }[] }) {
   const { t } = useTranslation();
@@ -119,7 +142,7 @@ export default function RoomsManageTab() {
   const { t } = useTranslation();
   const user = getStorageUser();
   const canArchiveView = canManageRooms(user);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { boards } = useJourneyBoards();
   const [view, dispatch] = useReducer(reduceRoomManageView, initialView);
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -127,7 +150,24 @@ export default function RoomsManageTab() {
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const [archiveDialog, setArchiveDialog] = useState<ArchiveDialog>({ phase: 'closed' });
   const [columnsLink, setColumnsLink] = useState<ColumnsLinkDialog>({ phase: 'closed' });
+  const [clinicalOff, setClinicalOff] = useState<ClinicalOffDialog>({ phase: 'closed' });
+  const [clearingRoomIds, setClearingRoomIds] = useState<ReadonlySet<number>>(
+    () => new Set()
+  );
+  const [clinicalBusyId, setClinicalBusyId] = useState<number | null>(null);
   const [columnNameById, setColumnNameById] = useState<Map<string, string>>(new Map());
+
+  const goSatuSehat = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('room');
+        next.set('tab', 'satusehat');
+        return next;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams]);
 
   // Chips show column names, so load every board's columns once boards arrive.
   // A board that fails to load just leaves its chips out.
@@ -156,6 +196,8 @@ export default function RoomsManageTab() {
         { skipErrorReport: true }
       );
       dispatch({ type: 'fetch_ok', rooms });
+      // Clearing is after-click only until SH-2 exposes it on the list; drop sticky blocks on refetch.
+      setClearingRoomIds(new Set());
       return rooms;
     } catch (error) {
       dispatch({ type: 'http_error', kind: classifyManageHttpError(error) });
@@ -197,6 +239,57 @@ export default function RoomsManageTab() {
   }), [loadList]);
 
   const rooms = view.status === 'ready' ? view.rooms : [];
+
+  const applyClinical = async (room: ServicePoint, is_clinical: boolean) => {
+    setClinicalBusyId(room.id);
+    try {
+      await patchServicePoint(room.id, { is_clinical }, { skipErrorReport: true });
+      setClinicalOff({ phase: 'closed' });
+      await loadList();
+    } catch (error) {
+      const parsed = parseServicePointError(error);
+      if (parsed?.name === 'clearing') {
+        // Clearing 409 only applies when turning clinical on (PM / BE).
+        if (is_clinical) {
+          setClearingRoomIds((prev) => new Set(prev).add(room.id));
+        }
+        setClinicalOff({ phase: 'closed' });
+        return;
+      }
+      const kind = classifyManageHttpError(error);
+      if (kind === 'access_lost') {
+        dispatch({ type: 'http_error', kind: 'access_lost' });
+        setClinicalOff({ phase: 'closed' });
+        return;
+      }
+      if (kind === 'room_not_found') {
+        dispatch({ type: 'http_error', kind: 'room_not_found', rooms });
+        setClinicalOff({ phase: 'closed' });
+        await loadList();
+        return;
+      }
+    } finally {
+      setClinicalBusyId(null);
+      setClinicalOff((prev) =>
+        prev.phase === 'confirm' ? { ...prev, submitting: false } : prev
+      );
+    }
+  };
+
+  const requestClinicalChange = (room: ServicePoint, next: boolean) => {
+    if (clearingRoomIds.has(room.id) || clinicalBusyId === room.id) return;
+    if (!next && needsClinicalOffConfirm(room.location)) {
+      setClinicalOff({ phase: 'confirm', room, submitting: false });
+      return;
+    }
+    void applyClinical(room, next);
+  };
+
+  const confirmClinicalOff = () => {
+    if (clinicalOff.phase !== 'confirm' || clinicalOff.submitting) return;
+    setClinicalOff({ ...clinicalOff, submitting: true });
+    void applyClinical(clinicalOff.room, false);
+  };
 
   const openColumnsLink = async (room: ServicePoint) => {
     let loaded: {
@@ -442,6 +535,18 @@ export default function RoomsManageTab() {
         </div>
       )}
 
+      {clinicalSwitchEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={goSatuSehat}
+            className="text-sm text-blue-700 underline hover:text-blue-900"
+          >
+            {t('servicePoint.go_satusehat')}
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           {showBoardFilter && (
@@ -530,8 +635,34 @@ export default function RoomsManageTab() {
                     <LinkedColumnChips
                       columns={linkedColumnChips(room.journey_point_ids, columnNameById)}
                     />
+                    {clinicalSwitchEnabled &&
+                      !room.archived &&
+                      clearingRoomIds.has(room.id) && (
+                        <p className="text-xs text-red-800" role="status">
+                          {t('servicePoint.errors.clearing')}
+                        </p>
+                      )}
                   </div>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-gray-500">
+                    {clinicalSwitchEnabled && <RoomSyncBadgeLive room={room} />}
+                    {clinicalSwitchEnabled && !room.archived && (
+                      <label className="flex items-center gap-1.5 text-xs text-gray-700">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-label={t('servicePoint.clinical')}
+                          checked={room.is_clinical}
+                          disabled={
+                            clearingRoomIds.has(room.id) || clinicalBusyId === room.id
+                          }
+                          onChange={(e) =>
+                            requestClinicalChange(room, e.target.checked)
+                          }
+                          className="h-4 w-4"
+                        />
+                        <span>{t('servicePoint.clinical')}</span>
+                      </label>
+                    )}
                     {room.archived && (
                       <span className="rounded bg-gray-100 px-2 py-0.5 text-gray-600">
                         {t('rooms.archived')}
@@ -576,6 +707,50 @@ export default function RoomsManageTab() {
             </li>
           ))}
         </ul>
+      )}
+
+      {clinicalOff.phase === 'confirm' && (
+        <div
+          className="fixed inset-0 z-50 !m-0 flex items-center justify-center bg-gray-900/40 p-4"
+          role="presentation"
+          onClick={() => {
+            if (clinicalOff.submitting) return;
+            setClinicalOff({ phase: 'closed' });
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clinical-off-title"
+            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-lg"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="clinical-off-title" className="text-lg font-semibold text-gray-900">
+              {t('servicePoint.clinical_off_title')}
+            </h2>
+            <p className="mt-3 text-sm text-gray-600">
+              {t('servicePoint.clinical_off_confirm')}
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setClinicalOff({ phase: 'closed' })}
+                disabled={clinicalOff.submitting}
+                className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                {t('servicePoint.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={confirmClinicalOff}
+                disabled={clinicalOff.submitting}
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {t('servicePoint.clinical_off_action')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {archiveDialog.phase === 'confirm' && (

@@ -783,6 +783,31 @@
     "create_required": "Pilih ruangan untuk menyelesaikan pembuatan kunjungan",
     "not_ready": "Ruangan belum siap untuk SATUSEHAT",
     "room_not_in_column": "Ruangan tidak lagi terhubung ke kolom ini. Pilih lagi",
+    "clinical": "Ruang klinis",
+    "clinical_off_title": "Matikan klinis",
+    "clinical_off_action": "Matikan klinis",
+    "clinical_off_confirm": "Lokasi SATUSEHAT ruangan ini akan dinonaktifkan. Lanjutkan?",
+    "go_satusehat": "Sinkronisasi diatur di tab SATUSEHAT",
+    "satusehat_tab": "SATUSEHAT",
+    "satusehat_stub": "Aksi sinkronisasi Lokasi ruangan akan ada di sini. Sync N dan Clear tidak ada di tab Ruangan.",
+    "sync": {
+      "null": "Belum dibuat",
+      "pending": "Menunggu",
+      "processing": "Sedang diproses",
+      "synced": "Tersinkron",
+      "failed": "Gagal",
+      "inactive": "Nonaktif",
+      "job": {
+        "create": "Membuat…",
+        "update": "Memperbarui…",
+        "inactivate": "Menonaktifkan…"
+      },
+      "failure": {
+        "needs_fixing": "Perlu diperbaiki: periksa data ruangan atau kredensial SATUSEHAT, lalu coba lagi.",
+        "retries_exhausted": "SATUSEHAT sedang tidak tersedia. Coba lagi nanti."
+      },
+      "retry": "Coba lagi"
+    },
     "errors": {
       "name_required": "Nama ruangan wajib diisi.",
       "name_taken": "Ruangan dengan nama ini sudah ada.",

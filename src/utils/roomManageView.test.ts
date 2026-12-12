@@ -83,6 +83,15 @@ describe('resolveInstitutionTab', () => {
     expect(resolveInstitutionTab(params('tab=rooms'), true)).toBe('rooms');
   });
 
+  it('opens SATUSEHAT for ?tab=satusehat when clinical features are on', () => {
+    expect(resolveInstitutionTab(params('tab=satusehat'), true, true)).toBe('satusehat');
+  });
+
+  it('treats ?tab=satusehat as profile when clinical features are off', () => {
+    expect(resolveInstitutionTab(params('tab=satusehat'), true, false)).toBe('profile');
+    expect(resolveInstitutionTab(params('tab=satusehat'), true)).toBe('profile');
+  });
+
   it('opens Rooms for a ?room= deep-link without ?tab', () => {
     // Unknown id: the tab still opens, so RoomsManageTab can show "Room not found".
     expect(resolveInstitutionTab(params('room=999'), true)).toBe('rooms');
@@ -96,6 +105,7 @@ describe('resolveInstitutionTab', () => {
   it('stays on Profile without manage permission', () => {
     expect(resolveInstitutionTab(params('tab=rooms'), false)).toBe('profile');
     expect(resolveInstitutionTab(params('room=12'), false)).toBe('profile');
+    expect(resolveInstitutionTab(params('tab=satusehat'), false)).toBe('profile');
   });
 });
 
