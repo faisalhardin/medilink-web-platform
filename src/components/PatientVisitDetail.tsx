@@ -16,7 +16,7 @@ import { t } from 'i18next';
 import { useDrawer } from 'hooks/useDrawer';
 import { useJourneyBoards } from 'hooks/useJourneyBoards';
 import Drawer from "./Drawer";
-import { buildJourneyTabs, filterNotesForTab, JourneyTab } from '@utils/journeyTabs';
+import { buildJourneyTabs, earlierNotesForRender, filterNotesForTab, JourneyTab } from '@utils/journeyTabs';
 import { PatientVisitsComponent } from './PatientComponent';
 import { PatientDetailInfoContent } from './PatientDetailInfo';
 import { AnamnesaTabContent } from './AnamnesaTabContent';
@@ -563,6 +563,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                             <PatientVisitlDetailNotes
                                 ref={notesHandleRef}
                                 visitDetail={filterNotesForTab(visitDetails, activeTab.id)[0]}
+                                earlierNotes={activeTab.readOnly ? earlierNotesForRender(visitDetails) : undefined}
                                 activeTab={activeTab}
                                 patientVisit={patientVisit}
                                 journeyPoints={boardJourneyPoints}

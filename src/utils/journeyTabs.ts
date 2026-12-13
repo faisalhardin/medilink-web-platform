@@ -123,3 +123,19 @@ export function filterNotesForTab(
   }
   return visitDetails.filter((p) => p.journey_point_id === tabId);
 }
+
+/** Notes shown on the Earlier notes tab: every empty-id touchpoint, newest first. */
+export function earlierNotesForRender(visitDetails: PatientVisitDetail[]): PatientVisitDetail[] {
+  return filterNotesForTab(visitDetails, EARLIER_NOTES_TAB_ID).slice().sort((a, b) => {
+    const ta = a.create_time ? Date.parse(a.create_time) : NaN;
+    const tb = b.create_time ? Date.parse(b.create_time) : NaN;
+    const aHas = Number.isFinite(ta);
+    const bHas = Number.isFinite(tb);
+    if (aHas && bHas && ta !== tb) return tb - ta;
+    return (b.id ?? 0) - (a.id ?? 0);
+  });
+}
+
+export function canSaveVisitNote(readOnly?: boolean): boolean {
+  return readOnly !== true;
+}

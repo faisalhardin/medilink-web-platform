@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildJourneyTabs,
+  canSaveVisitNote,
+  earlierNotesForRender,
   filterNotesForTab,
   EARLIER_NOTES_TAB_ID,
 } from './journeyTabs';
@@ -327,5 +329,44 @@ describe('filterNotesForTab', () => {
     const result = filterNotesForTab(visitDetails, EARLIER_NOTES_TAB_ID);
 
     expect(result).toHaveLength(3);
+  });
+});
+
+describe('earlierNotesForRender', () => {
+  it('returns every empty-id touchpoint, newest first, for the render list', () => {
+    const older = { ...makeVisitDetail(2, '', ''), create_time: '2024-01-01T08:00:00Z' };
+    const newer = { ...makeVisitDetail(3, '', ''), create_time: '2024-02-01T09:30:00Z' };
+    const visitDetails: PatientVisitDetail[] = [
+      makeVisitDetail(1, '1', 'Reception'),
+      older,
+      newer,
+      makeVisitDetail(4, '2', 'Consultation'),
+    ];
+
+    const result = earlierNotesForRender(visitDetails);
+
+    expect(result.map((note) => note.id)).toEqual([3, 2]);
+    expect(result).toHaveLength(2);
+  });
+
+  it('falls back to id order, newest id first, when create_time is missing', () => {
+    const visitDetails: PatientVisitDetail[] = [
+      makeVisitDetail(2, '', ''),
+      makeVisitDetail(5, '', ''),
+      makeVisitDetail(3, '', ''),
+    ];
+
+    expect(earlierNotesForRender(visitDetails).map((note) => note.id)).toEqual([5, 3, 2]);
+  });
+});
+
+describe('canSaveVisitNote', () => {
+  it('blocks save on a read-only tab', () => {
+    expect(canSaveVisitNote(true)).toBe(false);
+  });
+
+  it('allows save when the tab is not read-only', () => {
+    expect(canSaveVisitNote(false)).toBe(true);
+    expect(canSaveVisitNote(undefined)).toBe(true);
   });
 });

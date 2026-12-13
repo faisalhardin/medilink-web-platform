@@ -1,14 +1,16 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react'
 import { EditorComponent } from './EditorComponent';
 import { PatientVisit, PatientVisitDetail, UpdatePatientVisitRequest, PatientVisitDetail as VisitDetail } from "@models/patient";
-import { JourneyTab } from '@utils/journeyTabs';
+import { canSaveVisitNote, JourneyTab } from '@utils/journeyTabs';
 import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
 import { showErrorToast } from '@utils/toast';
+import { formatDateTimeHHmm } from '@utils/common';
 
 interface patientVisitProps {
     patientVisit: PatientVisit,
     visitDetail?: VisitDetail,
+    earlierNotes?: VisitDetail[],
     activeTab: JourneyTab,
     journeyPoints: JourneyPoint[],
     upsertVisitDetailFunc: (param: PatientVisitDetail) => Promise<PatientVisitDetail>;
@@ -22,7 +24,7 @@ export type VisitNotesHandle = {
 };
 
 export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisitProps>(function PatientVisitlDetailNotes(
-    { patientVisit, visitDetail, activeTab, journeyPoints, upsertVisitDetailFunc, onDirtyChange },
+    { patientVisit, visitDetail, earlierNotes, activeTab, journeyPoints, upsertVisitDetailFunc, onDirtyChange },
     ref,
 ) {
     const isChangedRef = useRef(false);
@@ -74,6 +76,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     };
 
     const saveNote = useCallback(async (): Promise<boolean> => {
+        if (!canSaveVisitNote(activeTab.readOnly)) return false;
         const noteToSave = updatedNoteRef.current || visitDetail || newNoteRef.current;
 
         if (!noteToSave) {
@@ -89,7 +92,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             showErrorToast(t('patient.saveNotesFailed'));
             return false;
         }
-    }, [setDirty, upsertVisitDetailFunc, visitDetail]);
+    }, [activeTab.readOnly, setDirty, upsertVisitDetailFunc, visitDetail]);
 
     useImperativeHandle(ref, () => ({
         save: saveNote,
@@ -119,22 +122,30 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                     </div>
                 ) : null}
 
-                {isReadOnlyTab && visitDetail ? (
-                    <div className='relative group'>
-                        <EditorComponent key={editorId}
-                            id={editorId}
-                            readOnly={true}
-                            data={visitDetail.notes}
-                            placeHolder=""
-                            className="min-h-[300px]"
-                            onChange={() => {}}
-                            patientUuid={patientVisit.patient.uuid}
-                            visitId={patientVisit.id}
-                            journeyPointId={activeTab.id as string} />
-                    </div>
+                {isReadOnlyTab && earlierNotes && earlierNotes.length > 0 ? (
+                    earlierNotes.map((note, index) => {
+                        const blockId = `editor-${activeTab.id}-${note.id ?? index}`;
+                        return (
+                            <div key={note.id ?? index} className='relative group'>
+                                {note.create_time ? (
+                                    <p className='text-sm text-gray-500 mb-1'>{formatDateTimeHHmm(note.create_time)}</p>
+                                ) : null}
+                                <EditorComponent key={blockId}
+                                    id={blockId}
+                                    readOnly={true}
+                                    data={note.notes}
+                                    placeHolder=""
+                                    className="min-h-[300px]"
+                                    onChange={() => {}}
+                                    patientUuid={patientVisit.patient.uuid}
+                                    visitId={patientVisit.id}
+                                    journeyPointId={activeTab.id as string} />
+                            </div>
+                        );
+                    })
                 ) : null}
 
-                {isReadOnlyTab && !visitDetail ? (
+                {isReadOnlyTab && (!earlierNotes || earlierNotes.length === 0) ? (
                     <div className='text-center py-8 text-gray-500'>
                         <p>{t('journey.earlierNotes')}</p>
                     </div>
