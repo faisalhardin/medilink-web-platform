@@ -76,14 +76,27 @@ export function isDuplicateRoomName(
 }
 
 /**
- * PATCH body for a rename. Carries the room's current `is_clinical`, because the
- * backend decodes a missing value as `false` and would clear the clinical flag.
+ * PATCH body for a rename.
+ * Always send the current flag: on master a missing value decodes as false;
+ * after medilink #81 a missing value keeps the stored one.
  */
 export function buildRenameBody(
   room: Pick<ServicePoint, 'is_clinical'>,
   name: string
 ): { name: string; is_clinical: boolean } {
   return { name: name.trim(), is_clinical: room.is_clinical };
+}
+
+/** True only when a rename should warn that the SATUSEHAT Location will update. */
+export function showLocationUpdateHint(
+  room: Pick<ServicePoint, 'is_clinical' | 'location'>,
+  clinicalSwitchEnabled: boolean
+): boolean {
+  return (
+    clinicalSwitchEnabled &&
+    room.is_clinical &&
+    room.location?.sync_status === 'synced'
+  );
 }
 
 /** short_id → column name. A journey point's `id` in the API is its short_id. */

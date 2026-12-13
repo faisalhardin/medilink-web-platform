@@ -14,6 +14,7 @@ import {
   parseRoomQuery,
   reduceRoomManageView,
   resolveInstitutionTab,
+  showLocationUpdateHint,
   type RoomManageView,
 } from './roomManageView';
 import type { ServicePoint } from '@models/servicePoint';
@@ -107,6 +108,55 @@ describe('resolveInstitutionTab', () => {
     expect(resolveInstitutionTab(params('room=12'), false)).toBe('profile');
     expect(resolveInstitutionTab(params('tab=satusehat'), false)).toBe('profile');
   });
+});
+
+describe('showLocationUpdateHint', () => {
+  const location = (
+    sync_status: NonNullable<ServicePoint['location']>['sync_status']
+  ): NonNullable<ServicePoint['location']> => ({
+    sync_status,
+    last_job_type: 'update',
+    failure_kind: null,
+    from_clear: false,
+  });
+
+  const clinicalSynced = () =>
+    room(1, { is_clinical: true, location: location('synced') });
+
+  it('shows when the flag is on, the room is clinical, and its Location is synced', () => {
+    expect(showLocationUpdateHint(clinicalSynced(), true)).toBe(true);
+  });
+
+  it('hides when the clinical switch flag is off', () => {
+    expect(showLocationUpdateHint(clinicalSynced(), false)).toBe(false);
+  });
+
+  it('hides when the room is not clinical', () => {
+    expect(
+      showLocationUpdateHint(
+        room(1, { is_clinical: false, location: location('synced') }),
+        true
+      )
+    ).toBe(false);
+  });
+
+  it('hides when a clinical room has no location', () => {
+    expect(
+      showLocationUpdateHint(room(1, { is_clinical: true, location: null }), true)
+    ).toBe(false);
+  });
+
+  it.each(['pending', 'failed', 'inactive', 'processing'] as const)(
+    'hides when a clinical Location is %s',
+    (sync_status) => {
+      expect(
+        showLocationUpdateHint(
+          room(1, { is_clinical: true, location: location(sync_status) }),
+          true
+        )
+      ).toBe(false);
+    }
+  );
 });
 
 describe('buildRenameBody', () => {

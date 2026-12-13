@@ -310,6 +310,7 @@
     "renameTitle": "Rename room",
     "nameLabel": "Room name",
     "namePlaceholder": "e.g. Poli Umum",
+    "locationUpdateHint": "Saving this name will update the SATUSEHAT Location.",
     "boardLabel": "Board",
     "boardFilterLabel": "Filter by board",
     "boardFilterAll": "All boards",
