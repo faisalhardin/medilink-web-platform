@@ -858,7 +858,8 @@ function RoomForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const showHint = form.mode === 'rename' && showLocationUpdateHint(form.room);
+  const showHint =
+    form.mode === 'rename' && showLocationUpdateHint(form.room, clinicalSwitchEnabled);
   const locationHintId = 'room-name-location-update-hint';
 
   return (
@@ -888,7 +889,7 @@ function RoomForm({
           }`}
         />
         {showHint && (
-          <p id={locationHintId} role="status" className="text-xs text-gray-600">
+          <p id={locationHintId} className="text-xs text-gray-600">
             {t('servicePoint.locationUpdateHint')}
           </p>
         )}

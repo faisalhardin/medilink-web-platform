@@ -120,27 +120,40 @@ describe('showLocationUpdateHint', () => {
     from_clear: false,
   });
 
-  it('shows when the room is clinical and its Location is synced', () => {
-    expect(
-      showLocationUpdateHint(room(1, { is_clinical: true, location: location('synced') }))
-    ).toBe(true);
+  const clinicalSynced = () =>
+    room(1, { is_clinical: true, location: location('synced') });
+
+  it('shows when the flag is on, the room is clinical, and its Location is synced', () => {
+    expect(showLocationUpdateHint(clinicalSynced(), true)).toBe(true);
+  });
+
+  it('hides when the clinical switch flag is off', () => {
+    expect(showLocationUpdateHint(clinicalSynced(), false)).toBe(false);
   });
 
   it('hides when the room is not clinical', () => {
     expect(
-      showLocationUpdateHint(room(1, { is_clinical: false, location: location('synced') }))
+      showLocationUpdateHint(
+        room(1, { is_clinical: false, location: location('synced') }),
+        true
+      )
     ).toBe(false);
   });
 
   it('hides when a clinical room has no location', () => {
-    expect(showLocationUpdateHint(room(1, { is_clinical: true, location: null }))).toBe(false);
+    expect(
+      showLocationUpdateHint(room(1, { is_clinical: true, location: null }), true)
+    ).toBe(false);
   });
 
   it.each(['pending', 'failed', 'inactive', 'processing'] as const)(
     'hides when a clinical Location is %s',
     (sync_status) => {
       expect(
-        showLocationUpdateHint(room(1, { is_clinical: true, location: location(sync_status) }))
+        showLocationUpdateHint(
+          room(1, { is_clinical: true, location: location(sync_status) }),
+          true
+        )
       ).toBe(false);
     }
   );
