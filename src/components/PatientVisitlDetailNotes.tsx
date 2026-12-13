@@ -147,7 +147,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
                 {isReadOnlyTab && (!earlierNotes || earlierNotes.length === 0) ? (
                     <div className='text-center py-8 text-gray-500'>
-                        <p>{t('journey.earlierNotes')}</p>
+                        <p>{t('journey.earlierNotesEmpty')}</p>
                     </div>
                 ) : null}
 

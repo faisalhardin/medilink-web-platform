@@ -358,6 +358,34 @@ describe('earlierNotesForRender', () => {
 
     expect(earlierNotesForRender(visitDetails).map((note) => note.id)).toEqual([5, 3, 2]);
   });
+
+  it('places notes with create_time first, notes without create_time last (stable sort)', () => {
+    const withTime1 = { ...makeVisitDetail(1, '', ''), create_time: '2024-01-01T08:00:00Z' };
+    const withTime2 = { ...makeVisitDetail(2, '', ''), create_time: '2024-02-01T09:30:00Z' };
+    const withoutTime1 = makeVisitDetail(5, '', '');
+    const withoutTime2 = makeVisitDetail(3, '', '');
+    const visitDetails: PatientVisitDetail[] = [
+      withoutTime1,
+      withTime1,
+      withoutTime2,
+      withTime2,
+    ];
+
+    const result = earlierNotesForRender(visitDetails);
+
+    expect(result.map((note) => note.id)).toEqual([2, 1, 5, 3]);
+  });
+
+  it('uses id descending as tie-breaker when create_time is equal', () => {
+    const a = { ...makeVisitDetail(1, '', ''), create_time: '2024-01-01T08:00:00Z' };
+    const b = { ...makeVisitDetail(5, '', ''), create_time: '2024-01-01T08:00:00Z' };
+    const c = { ...makeVisitDetail(3, '', ''), create_time: '2024-01-01T08:00:00Z' };
+    const visitDetails: PatientVisitDetail[] = [a, b, c];
+
+    const result = earlierNotesForRender(visitDetails);
+
+    expect(result.map((note) => note.id)).toEqual([5, 3, 1]);
+  });
 });
 
 describe('canSaveVisitNote', () => {
@@ -368,5 +396,38 @@ describe('canSaveVisitNote', () => {
   it('allows save when the tab is not read-only', () => {
     expect(canSaveVisitNote(false)).toBe(true);
     expect(canSaveVisitNote(undefined)).toBe(true);
+  });
+});
+
+describe('buildJourneyTabs - only older notes case', () => {
+  const earlierNotesLabel = 'Earlier notes';
+
+  it('defaults to Earlier notes tab when visit has only older touchpoints', () => {
+    const journeyPoints: JourneyPoint[] = [];
+    const detailedVisit = makeDetailedVisit('', '', [
+      { ...makeVisitDetail(1, '', ''), create_time: '2024-01-01T10:00:00Z' },
+      { ...makeVisitDetail(2, '', ''), create_time: '2024-01-02T10:00:00Z' },
+    ]);
+
+    const result = buildJourneyTabs(detailedVisit, journeyPoints, earlierNotesLabel);
+
+    expect(result.journeyPointTabs).toHaveLength(1);
+    expect(result.activeTab.id).toBe(EARLIER_NOTES_TAB_ID);
+    expect(result.activeTab.readOnly).toBe(true);
+    expect(result.activeTab.name).toBe('Earlier notes');
+  });
+
+  it('still prefers regular journey tabs when they exist alongside older notes', () => {
+    const journeyPoints = [makeJourneyPoint(1, 'Reception', 1)];
+    const detailedVisit = makeDetailedVisit('1', 'Reception', [
+      makeVisitDetail(1, '1', 'Reception'),
+      { ...makeVisitDetail(2, '', ''), create_time: '2024-01-01T10:00:00Z' },
+    ]);
+
+    const result = buildJourneyTabs(detailedVisit, journeyPoints, earlierNotesLabel);
+
+    expect(result.journeyPointTabs).toHaveLength(2);
+    expect(result.activeTab.id).toBe('1');
+    expect(result.activeTab.id).not.toBe(EARLIER_NOTES_TAB_ID);
   });
 });

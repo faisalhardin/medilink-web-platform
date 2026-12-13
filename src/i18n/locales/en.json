@@ -429,7 +429,8 @@
     "loadingPoints": "Loading…",
     "moveSuccess": "Visit moved",
     "moveFailed": "Failed to move visit",
-    "earlierNotes": "Earlier notes"
+    "earlierNotes": "Earlier notes",
+    "earlierNotesEmpty": "No earlier notes"
   },
   "filter": {
     "timeRange": "Time Range",

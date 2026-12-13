@@ -16,7 +16,7 @@ import { t } from 'i18next';
 import { useDrawer } from 'hooks/useDrawer';
 import { useJourneyBoards } from 'hooks/useJourneyBoards';
 import Drawer from "./Drawer";
-import { buildJourneyTabs, earlierNotesForRender, filterNotesForTab, JourneyTab } from '@utils/journeyTabs';
+import { buildJourneyTabs, earlierNotesForRender, filterNotesForTab, JourneyTab, EARLIER_NOTES_TAB_ID } from '@utils/journeyTabs';
 import { PatientVisitsComponent } from './PatientComponent';
 import { PatientDetailInfoContent } from './PatientDetailInfo';
 import { AnamnesaTabContent } from './AnamnesaTabContent';
@@ -339,13 +339,20 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         : `relative z-0 -mt-px bg-white px-5 pt-5 shadow-[0_12px_40px_rgba(13,27,42,0.08)] sm:px-6 sm:pt-6 ${isJourneyNotesTab ? 'pb-6' : 'pb-5 sm:pb-6'
         } ${isFirstTabActive ? 'rounded-b-[28px] rounded-tr-[28px]' : 'rounded-[28px]'}`;
 
+    const getTabLabel = (tab: JourneyTab): string => {
+        if (tab.id === EARLIER_NOTES_TAB_ID) {
+            return t('journey.earlierNotes');
+        }
+        return tab.name;
+    };
+
     const tabList = (
         <div className="relative z-10 overflow-x-auto px-3 pb-px">
             <div className="inline-flex w-max min-w-full items-end gap-4" role="tablist">
                 {orderedTabs.map((item) => (
                     <VisitFolderTab
                         key={String(item.id)}
-                        name={item.name}
+                        name={getTabLabel(item)}
                         isActive={activeTab.id === item.id}
                         onClick={() => handleTabClick(item)}
                     />
