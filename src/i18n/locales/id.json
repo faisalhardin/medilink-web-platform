@@ -347,7 +347,9 @@
     "loadingPoints": "Memuat…",
     "moveSuccess": "Kunjungan dipindahkan",
     "moveFailed": "Gagal memindahkan kunjungan",
-    "linkRooms": "Tautkan ruangan"
+    "linkRooms": "Tautkan ruangan",
+    "earlierNotes": "Catatan lama",
+    "earlierNotesEmpty": "Tidak ada catatan lama"
   },
   "filter": {
     "timeRange": "Rentang Waktu",

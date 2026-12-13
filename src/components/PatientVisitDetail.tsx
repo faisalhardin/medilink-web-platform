@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { GetPatientVisitDetailedByID, UpsertPatientVisitDetailRequest } from '@requests/patient';
-import { GetPatientVisitDetailedResponse, Patient, PatientVisit, PatientVisitDetail, PatientVisitDetailComponentProps, UpdatePatientVisitRequest, PatientVisitDetail as VisitDetail } from "@models/patient";
+import { Patient, PatientVisit, PatientVisitDetail, PatientVisitDetailComponentProps, UpdatePatientVisitRequest, PatientVisitDetail as VisitDetail } from "@models/patient";
 import { PatientVisitlDetailNotes, VisitNotesHandle } from './PatientVisitlDetailNotes';
 import { VisitNotesSaveBar } from './VisitNotesSaveBar';
 import { UnsavedNotesModal } from './UnsavedNotesModal';
@@ -12,11 +12,11 @@ import { ListOrderedProduct, OrderProduct } from '@requests/products';
 import { convertProductsToCheckoutProducts } from '@utils/common'
 import { GetJourneyPoints } from '@requests/journey';
 import { JourneyPoint } from '@models/journey';
-import { Id } from 'types';
 import { t } from 'i18next';
 import { useDrawer } from 'hooks/useDrawer';
 import { useJourneyBoards } from 'hooks/useJourneyBoards';
 import Drawer from "./Drawer";
+import { buildJourneyTabs, earlierNotesForRender, filterNotesForTab, JourneyTab, EARLIER_NOTES_TAB_ID } from '@utils/journeyTabs';
 import { PatientVisitsComponent } from './PatientComponent';
 import { PatientDetailInfoContent } from './PatientDetailInfo';
 import { AnamnesaTabContent } from './AnamnesaTabContent';
@@ -30,9 +30,6 @@ import { visitHadRoom } from '@utils/visitRoomMove';
 import { VisitRecallList } from './VisitRecallList';
 import VisitContributorPanel from './compensation/VisitContributorPanel';
 import ContentCard from './compensation/ContentCard';
-
-
-type TabType = 'journey' | 'anamnesa' | 'diagnosis' | 'procedure';
 
 function VisitFolderTab({
     name,
@@ -77,52 +74,12 @@ function VisitFolderTab({
     );
 }
 
-export interface journeyTab {
-    id: Id,
-    name: string,
-    position: number,
-    servicePointID?: number
-    is_owned: boolean,
-    type: TabType,
-}
-
-function buildJourneyTabs(
-    detailedVisit: GetPatientVisitDetailedResponse,
-    journeyPoints: JourneyPoint[],
-): { activeTab: journeyTab; journeyPointTabs: journeyTab[] } {
-    const setOfJourneyPointID = new Set([detailedVisit.journey_point_id]);
-    const journeyPointMap = new Map<Id, JourneyPoint>();
-    for (const jp of journeyPoints) {
-        journeyPointMap.set(jp.id, jp);
-    }
-    const activeTab: journeyTab = {
-        id: detailedVisit.journey_point_id,
-        name: detailedVisit.journey_point.name,
-        position: journeyPointMap.get(detailedVisit.journey_point.id)?.position || 0,
-        servicePointID: detailedVisit.service_point_id,
-        is_owned: journeyPointMap.get(detailedVisit.journey_point.id)?.is_owned || false,
-        type: 'journey',
-    };
-    const journeyPointTabs: journeyTab[] = [activeTab];
-    for (const patientVisitJourneyPoint of detailedVisit.patient_journeypoints) {
-        if (!setOfJourneyPointID.has(patientVisitJourneyPoint.journey_point_id)) {
-            setOfJourneyPointID.add(patientVisitJourneyPoint.journey_point_id);
-            journeyPointTabs.push({
-                id: patientVisitJourneyPoint.journey_point_id,
-                name: patientVisitJourneyPoint.name_mst_journey_point,
-                position: journeyPointMap.get(patientVisitJourneyPoint.journey_point_id)?.position || 0,
-                is_owned: journeyPointMap.get(patientVisitJourneyPoint.journey_point_id)?.is_owned || false,
-                type: 'journey',
-            } as journeyTab);
-        }
-    }
-    return { activeTab, journeyPointTabs };
-}
+export type { JourneyTab as journeyTab } from '@utils/journeyTabs';
 
 export const PatientVisitComponent = ({ patientVisitId, isModal = false }: PatientVisitDetailComponentProps) => {
-    const [journeyPointTab, setJourneyPointTab] = useState<journeyTab[]>([]);
+    const [journeyPointTab, setJourneyPointTab] = useState<JourneyTab[]>([]);
     const [boardJourneyPoints, setBoardJourneyPoints] = useState<JourneyPoint[]>([]);
-    const [activeTab, setActiveTab] = useState<journeyTab>({} as journeyTab);
+    const [activeTab, setActiveTab] = useState<JourneyTab>({} as JourneyTab);
     const [visitDetails, setVisitDetails] = useState<VisitDetail[]>([]);
     const [patientVisit, setPatientVisit] = useState<PatientVisit>({} as PatientVisit);
     const [patient, setPatient] = useState<Patient>({} as Patient);
@@ -137,7 +94,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
     const viewPatientRecordDrawer = useDrawer();
     const { openModal, closeModal } = useModal();
     const { boards } = useJourneyBoards();
-    const medicalTabs: journeyTab[] = [
+    const medicalTabs: JourneyTab[] = [
         { id: 'anamnesa', name: 'Anamnesa', position: 999, is_owned: true, type: 'anamnesa' },
         { id: 'diagnosis', name: 'Diagnosis', position: 1000, is_owned: true, type: 'diagnosis' },
         { id: 'procedure', name: 'Tindakan', position: 1001, is_owned: true, type: 'procedure' },
@@ -184,7 +141,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         }
     };
 
-    const handleTabClick = (tab: journeyTab) => {
+    const handleTabClick = (tab: JourneyTab) => {
         if (tab.id === activeTab.id) {
             return;
         }
@@ -265,7 +222,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                 setPatientVisit(detailedVisit);
                 const journeyPoints = await fetchBoardJourneyPoints(detailedVisit.board_id);
                 setBoardJourneyPoints(journeyPoints);
-                const tabs = buildJourneyTabs(detailedVisit, journeyPoints);
+                const tabs = buildJourneyTabs(detailedVisit, journeyPoints, t('journey.earlierNotes'));
                 setActiveTab(tabs.activeTab);
                 setJourneyPointTab(tabs.journeyPointTabs);
                 setVisitDetails(detailedVisit.patient_journeypoints);
@@ -382,13 +339,20 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         : `relative z-0 -mt-px bg-white px-5 pt-5 shadow-[0_12px_40px_rgba(13,27,42,0.08)] sm:px-6 sm:pt-6 ${isJourneyNotesTab ? 'pb-6' : 'pb-5 sm:pb-6'
         } ${isFirstTabActive ? 'rounded-b-[28px] rounded-tr-[28px]' : 'rounded-[28px]'}`;
 
+    const getTabLabel = (tab: JourneyTab): string => {
+        if (tab.id === EARLIER_NOTES_TAB_ID) {
+            return t('journey.earlierNotes');
+        }
+        return tab.name;
+    };
+
     const tabList = (
         <div className="relative z-10 overflow-x-auto px-3 pb-px">
             <div className="inline-flex w-max min-w-full items-end gap-4" role="tablist">
                 {orderedTabs.map((item) => (
                     <VisitFolderTab
                         key={String(item.id)}
-                        name={item.name}
+                        name={getTabLabel(item)}
                         isActive={activeTab.id === item.id}
                         onClick={() => handleTabClick(item)}
                     />
@@ -577,33 +541,36 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                 )}
                 {isJourneyNotesTab ? (
                     <div className="flex flex-col lg:flex-row">
-                        <div className="order-1 mb-4 flex w-full min-w-0 gap-3 overflow-x-auto lg:order-2 lg:mb-0 lg:w-3/12 lg:flex-col lg:items-stretch lg:overflow-visible">
-                            <div className="w-80 shrink-0 lg:w-full lg:shrink">
-                                <ProductAssignmentPanel
-                                    patientVisit={patientVisit}
-                                    journeyPointId={activeTab.id as string}
-                                    cartProducts={selectedProducts}
-                                    orderedProducts={trxProduct}
-                                    updateSelectedProducts={updateSelectedProducts}
-                                    onAssignProduct={(productRequest: CheckoutProduct[]) => {
-                                        updateProductOrder({
-                                            id: patientVisit.id,
-                                            product_cart: productRequest,
-                                        })
-                                    }}
-                                    updatedOrderedProduct={setTrxProduct}
-                                />
-                            </div>
-                            {patientVisitId ? (
+                        {!activeTab.readOnly && (
+                            <div className="order-1 mb-4 flex w-full min-w-0 gap-3 overflow-x-auto lg:order-2 lg:mb-0 lg:w-3/12 lg:flex-col lg:items-stretch lg:overflow-visible">
                                 <div className="w-80 shrink-0 lg:w-full lg:shrink">
-                                    <VisitContributorPanel visitId={patientVisitId} />
+                                    <ProductAssignmentPanel
+                                        patientVisit={patientVisit}
+                                        journeyPointId={activeTab.id as string}
+                                        cartProducts={selectedProducts}
+                                        orderedProducts={trxProduct}
+                                        updateSelectedProducts={updateSelectedProducts}
+                                        onAssignProduct={(productRequest: CheckoutProduct[]) => {
+                                            updateProductOrder({
+                                                id: patientVisit.id,
+                                                product_cart: productRequest,
+                                            })
+                                        }}
+                                        updatedOrderedProduct={setTrxProduct}
+                                    />
                                 </div>
-                            ) : null}
-                        </div>
-                        <div className="order-2 w-full pb-24 lg:order-1 lg:w-9/12 lg:pr-4">
+                                {patientVisitId ? (
+                                    <div className="w-80 shrink-0 lg:w-full lg:shrink">
+                                        <VisitContributorPanel visitId={patientVisitId} />
+                                    </div>
+                                ) : null}
+                            </div>
+                        )}
+                        <div className={`order-2 w-full pb-24 lg:order-1 ${activeTab.readOnly ? '' : 'lg:w-9/12 lg:pr-4'}`}>
                             <PatientVisitlDetailNotes
                                 ref={notesHandleRef}
-                                visitDetail={visitDetails.filter(p => p.journey_point_id === activeTab.id)[0]}
+                                visitDetail={filterNotesForTab(visitDetails, activeTab.id)[0]}
+                                earlierNotes={activeTab.readOnly ? earlierNotesForRender(visitDetails) : undefined}
                                 activeTab={activeTab}
                                 patientVisit={patientVisit}
                                 journeyPoints={boardJourneyPoints}
