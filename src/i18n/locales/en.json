@@ -428,7 +428,8 @@
     "selectJourneyPoint": "Select a journey point",
     "loadingPoints": "Loading…",
     "moveSuccess": "Visit moved",
-    "moveFailed": "Failed to move visit"
+    "moveFailed": "Failed to move visit",
+    "earlierNotes": "Earlier notes"
   },
   "filter": {
     "timeRange": "Time Range",

@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react'
 import { EditorComponent } from './EditorComponent';
 import { PatientVisit, PatientVisitDetail, UpdatePatientVisitRequest, PatientVisitDetail as VisitDetail } from "@models/patient";
-import { journeyTab } from './PatientVisitDetail';
+import { JourneyTab } from '@utils/journeyTabs';
 import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
 import { showErrorToast } from '@utils/toast';
@@ -9,7 +9,7 @@ import { showErrorToast } from '@utils/toast';
 interface patientVisitProps {
     patientVisit: PatientVisit,
     visitDetail?: VisitDetail,
-    activeTab: journeyTab,
+    activeTab: JourneyTab,
     journeyPoints: JourneyPoint[],
     upsertVisitDetailFunc: (param: PatientVisitDetail) => Promise<PatientVisitDetail>;
     updateVisitFunc: (params: UpdatePatientVisitRequest) => void;
@@ -97,8 +97,9 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     }), [saveNote]);
 
     const editorId = `editor-${activeTab.id}`;
-    const canEditNotes = journeyPoints.some(jp => jp.id === activeTab.id && jp.is_owned);
-    const noAccess = journeyPoints.some(jp => jp.id === activeTab.id && !jp.is_owned);
+    const isReadOnlyTab = activeTab.readOnly === true;
+    const canEditNotes = !isReadOnlyTab && journeyPoints.some(jp => jp.id === activeTab.id && jp.is_owned);
+    const noAccess = !isReadOnlyTab && journeyPoints.some(jp => jp.id === activeTab.id && !jp.is_owned);
 
     return (
         <div className='w-full max-w-4xl mx-auto'>
@@ -115,6 +116,27 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                             patientUuid={patientVisit.patient.uuid}
                             visitId={patientVisit.id}
                             journeyPointId={activeTab.id as string} />
+                    </div>
+                ) : null}
+
+                {isReadOnlyTab && visitDetail ? (
+                    <div className='relative group'>
+                        <EditorComponent key={editorId}
+                            id={editorId}
+                            readOnly={true}
+                            data={visitDetail.notes}
+                            placeHolder=""
+                            className="min-h-[300px]"
+                            onChange={() => {}}
+                            patientUuid={patientVisit.patient.uuid}
+                            visitId={patientVisit.id}
+                            journeyPointId={activeTab.id as string} />
+                    </div>
+                ) : null}
+
+                {isReadOnlyTab && !visitDetail ? (
+                    <div className='text-center py-8 text-gray-500'>
+                        <p>{t('journey.earlierNotes')}</p>
                     </div>
                 ) : null}
 
