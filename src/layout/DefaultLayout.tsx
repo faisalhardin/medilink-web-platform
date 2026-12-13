@@ -1,6 +1,7 @@
 import ColumnNav from "@components/NavColumn";
 import { MobileNavHeader } from "@components/MobileNavHeader";
 import Institution from "@pages/Institution";
+import InstitutionMock from "@pages/InstitutionMock";
 import InventoryPage from "@pages/Inventory";
 import ProductReplenishmentPage from "@pages/ProductReplenishment";
 import JourneyBoard from "@pages/JourneyBoard";
@@ -62,6 +63,11 @@ const DefaultLayout = () => {
           <Route path="/institution" element={
             <ProtectedRoute>
               <Institution />
+            </ProtectedRoute>
+          } />
+          <Route path="/institution/mock" element={
+            <ProtectedRoute>
+              <InstitutionMock />
             </ProtectedRoute>
           } />
           <Route path="/patient" element={

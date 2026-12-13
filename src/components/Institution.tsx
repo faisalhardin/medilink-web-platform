@@ -1,110 +1,100 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { GetInsitution } from "@requests/institution";
-import { Institution as InstitutionModel } from "@models/institution";
-import {
-  PencilSquareIcon,
-  ShoppingBagIcon,
-  BuildingOfficeIcon,
-} from '@heroicons/react/24/outline';
+import { Institution as InstitutionModel } from '@models/institution';
+import { listServicePoints } from '@requests/servicePoint';
+import { canManageRooms } from '@utils/permissions';
+import { getStorageUser } from '@utils/storage';
+import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
 
-const InstitutionProfileComponent = () => {
+const ghostButton =
+  'h-9 shrink-0 rounded-full bg-white px-4 text-sm font-semibold text-[#0B57D0] ring-1 ring-[#D7E3F4] hover:bg-[#E8F1FF] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20';
+
+const InstitutionProfileComponent = ({
+  institution,
+  isLoading,
+}: {
+  institution: InstitutionModel | null;
+  isLoading: boolean;
+}) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [institution, setInstitution] = useState<InstitutionModel | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const canCountRooms = canManageRooms(getStorageUser());
+  const [activeRooms, setActiveRooms] = useState<number | null>(null);
 
   useEffect(() => {
-    GetInsitution()
-      .then((response) => response.data)
-      .then((data) => {
-        setInstitution(data);
-        setIsLoading(false);
-      })
-      .catch(() => setIsLoading(false));
-  }, []);
+    if (!canCountRooms) return;
+    listServicePoints({ include_archived: false }, { skipErrorReport: true })
+      .then((rooms) => setActiveRooms(rooms.filter((room) => !room.archived).length))
+      .catch(() => setActiveRooms(null));
+  }, [canCountRooms]);
 
   const handleManageProducts = () => {
     navigate('/inventory');
   };
 
   const handleEditInstitution = () => {
-    console.log("Edit institution profile");
+    console.log('Edit institution profile');
   };
 
   if (isLoading) {
     return (
-      <div className="flex-1 p-6 w-full">
-        <div className="flex items-center justify-center py-16">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-        </div>
+      <div className="mt-6 flex items-center justify-center py-16" aria-busy="true">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0B57D0] border-t-transparent" />
       </div>
     );
   }
 
   return (
-    <div className="flex-1 p-6 w-full space-y-6">
-      {/* Header Section */}
-      <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="p-6">
-          <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-xl bg-blue-50">
-              <BuildingOfficeIcon className="h-8 w-8 text-blue-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h1 className="text-2xl font-semibold text-gray-900 truncate">
-                {institution?.name || 'Institution'}
-              </h1>
-              <p className="mt-1 text-sm text-gray-500">
-                ID: <span className="font-mono">{institution?.id || '—'}</span>
-              </p>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              onClick={handleEditInstitution}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            >
-              <PencilSquareIcon className="h-5 w-5" />
-              {t('institution.editInstitution')}
-            </button>
-            <button
-              onClick={handleManageProducts}
-              className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            >
-              <ShoppingBagIcon className="h-5 w-5" />
-              {t('institution.manageProducts')}
-            </button>
-          </div>
+    <div className="mt-6 space-y-6">
+      <div className="flex items-start gap-4">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#E8F1FF]">
+          <BuildingOffice2Icon className="h-7 w-7 text-[#0B57D0]" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#0D1B2A]">
+            {t('institution.profileHeading')}
+          </h2>
+          <p className="mt-1 text-[13px] text-[#5C6B80]">{t('institution.profileLead')}</p>
         </div>
       </div>
 
-      {/* Institution Details Card */}
-      <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="border-b border-gray-100 px-6 py-4">
-          <h2 className="text-base font-semibold text-gray-800">Institution Details</h2>
+      <dl className={`grid grid-cols-2 gap-4 ${canCountRooms ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+        <div>
+          <dt className="text-[13px] text-[#5C6B80]">{t('institution.fieldName')}</dt>
+          <dd className="mt-1 text-[15px] font-semibold tabular-nums text-[#0D1B2A]">
+            {institution?.name || '—'}
+          </dd>
         </div>
-        <div className="p-6">
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <p className="text-sm font-medium text-gray-500">Institution Name</p>
-              <p className="mt-1 text-base text-gray-900">{institution?.name || '—'}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-gray-500">Institution ID</p>
-              <p className="mt-1 font-mono text-base text-gray-900">{institution?.id || '—'}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-gray-500">Staff Count</p>
-              <p className="mt-1 text-base text-gray-900">
-                {institution?.staff_number ?? '—'} / {institution?.max_staff ?? '—'}
-              </p>
-            </div>
+        <div>
+          <dt className="text-[13px] text-[#5C6B80]">{t('institution.fieldId')}</dt>
+          <dd className="mt-1 text-[15px] font-semibold tabular-nums text-[#0D1B2A]">
+            {institution?.id || '—'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[13px] text-[#5C6B80]">{t('institution.fieldStaff')}</dt>
+          <dd className="mt-1 text-[15px] font-semibold tabular-nums text-[#0D1B2A]">
+            {institution?.staff_number ?? '—'} / {institution?.max_staff ?? '—'}
+          </dd>
+        </div>
+        {canCountRooms && (
+          <div>
+            <dt className="text-[13px] text-[#5C6B80]">{t('institution.fieldRooms')}</dt>
+            <dd className="mt-1 text-[15px] font-semibold tabular-nums text-[#0D1B2A]">
+              {activeRooms ?? '—'}
+            </dd>
           </div>
-        </div>
+        )}
+      </dl>
+
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={handleEditInstitution} className={ghostButton}>
+          {t('institution.editInstitution')}
+        </button>
+        <button type="button" onClick={handleManageProducts} className={ghostButton}>
+          {t('institution.manageProducts')}
+        </button>
       </div>
     </div>
   );
