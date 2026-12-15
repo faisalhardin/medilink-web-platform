@@ -29,6 +29,9 @@ Models must match backend JSON tags. Path constants in `constants/constants.tsx`
 Public: `/login`, `/token-expired`.
 Protected (wrap `ProtectedRoute`): `/`→`/institution`, `/patient`, `/patient-detail/:uuid`, `/patient-registration`, `/patient-visit/:id` (+ `/diagnosis`), `/encounter/:id`, `/journey-board/:boardID`, `/inventory`, `/product-replenishment`, `/recall`, `/staff`, `/payroll` (nested in `pages/Compensation.tsx`), `/compensation/*` redirects to `/payroll`, `/forbidden`, `*` NotFound.
 
+## Logic lock
+Documented behavior stays unchanged unless the user explicitly orders that behavior changed. See `mem:logic-lock`. Visit-note display rules: `../../.serena/memories/invariants/visit-notes.md`.
+
 ## Auth invariants
 - Google OAuth (`@react-oauth/google` + `VITE_GOOGLE_CLIENT_ID`)
 - JWT + refresh in **sessionStorage**: keys `medilink_token_key`, `medilink_user`, `medilink_refresh_token` (`constants/constants.tsx`)

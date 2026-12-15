@@ -59,6 +59,7 @@ export interface GetPatientVisitDetailedResponse {
   update_time: string;
   service_point_name: string;
   service_point_id: number;
+  service_point?: { id?: number; name?: string };
   column_update_time: number;
   patient_journeypoints: PatientVisitDetail[];
   patient: Patient;
@@ -87,6 +88,7 @@ export interface PatientVisit {
   update_time: string;
   service_point_name: string;
   service_point_id?: number;
+  service_point?: { id?: number; name?: string };
   column_update_time: number;
   patient: Patient;
   product_cart: Product[];
