@@ -122,6 +122,8 @@
     "noteTakenInRoom": "Diambil di {{name}}",
     "noteRoomUnknown": "Ruangan tidak tercatat",
     "noteRoomFallback": "Ruangan {{id}}",
+    "noteArrived": "Tiba",
+    "addNote": "Tambah catatan",
     "notesFromOtherRooms": "Catatan lain di langkah ini",
     "noteRooms": "Titik layanan",
     "registerVisitFailed": "Gagal mendaftarkan kunjungan pasien. Silakan coba lagi.",

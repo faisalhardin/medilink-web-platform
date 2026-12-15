@@ -7,6 +7,7 @@ import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
 import { showErrorToast } from '@utils/toast';
 import { formatDateTimeHHmm } from '@utils/common';
+import { noteHasContent } from '@utils/noteContent';
 import { groupNotesByRoom, noteForSameStepRoom, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName } from '@utils/noteRoomLabel';
 
 interface patientVisitProps {
@@ -29,6 +30,7 @@ export type VisitNotesHandle = {
     isDirty: () => boolean;
 };
 
+/** Flat shell shared with ArrivalRow — no wash header / ring. */
 function NoteCard({
     current = false,
     header,
@@ -39,16 +41,45 @@ function NoteCard({
     children: ReactNode;
 }) {
     return (
-        <article className={current
-            ? 'rounded-2xl border border-[#0B57D0]/30 bg-white ring-4 ring-[#E8F1FF]'
-            : 'rounded-2xl border border-[#D7E3F4] bg-white'}>
+        <article className={`rounded-2xl border bg-white px-3 py-2.5 sm:px-4 ${
+            current ? 'border-[#0B57D0]/40' : 'border-[#D7E3F4]'
+        }`}>
             {header != null ? (
-                <header className={`flex min-h-10 flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b px-3 py-2.5 sm:px-4 ${current ? 'border-[#D7E3F4] bg-[#E8F1FF]' : 'border-[#E6EEF8] bg-[#F7FAFF]'}`}>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
                     {header}
-                </header>
+                </div>
             ) : null}
-            <div className="px-1 py-1 sm:px-2">{children}</div>
+            <div>{children}</div>
         </article>
+    );
+}
+
+function ArrivalRow({
+    time,
+    room,
+    onAddNote,
+}: {
+    time?: string;
+    room?: string;
+    onAddNote?: () => void;
+}) {
+    const meta = [time, room].filter(Boolean).join(' · ');
+    return (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#D7E3F4] bg-white px-3 py-2.5 sm:px-4">
+            <span className="rounded-full bg-[#E8F1FF] px-2.5 py-1 text-[12px] font-medium text-[#0B57D0]">
+                {t('patient.noteArrived')}
+            </span>
+            {meta ? <p className="min-w-0 flex-1 text-[13px] text-[#5C6B80]">{meta}</p> : <span className="min-w-0 flex-1" />}
+            {onAddNote ? (
+                <button
+                    type="button"
+                    className="shrink-0 text-[13px] font-semibold text-[#0B57D0] underline decoration-[#0B57D0]/40 underline-offset-2 hover:text-[#0847B0] focus-visible:rounded focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20"
+                    onClick={onAddNote}
+                >
+                    {t('patient.addNote')}
+                </button>
+            ) : null}
+        </div>
     );
 }
 
@@ -107,6 +138,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const newNoteRef = useRef<VisitDetail | null>(null);
     const updatedNoteRef = useRef<VisitDetail | null>(null);
     const [selectedRoom, setSelectedRoom] = useState<number | null>(null);
+    const [writingNote, setWritingNote] = useState(false);
     activeTabIdRef.current = activeTab.id;
 
     const setDirty = useCallback((dirty: boolean) => {
@@ -122,6 +154,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         updatedNoteRef.current = null;
         setDirty(false);
         setSelectedRoom(null);
+        setWritingNote(false);
     }, [activeTab.id, setDirty]);
 
     useEffect(() => {
@@ -134,6 +167,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         if (String(activeTab.id) !== String(activeTabIdRef.current)) {
             return;
         }
+        setWritingNote(true);
         if (visitDetail) {
             updatedNoteRef.current = {
                 ...visitDetail,
@@ -200,50 +234,72 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         return t('patient.noteRoomUnknown');
     };
 
+    const arrivalRoomName = (storedRoomId: number | undefined, useCurrentWhenMissing: boolean) =>
+        roomTabLabel(storedRoomId, useCurrentWhenMissing);
+
     const roomLabel = (storedRoomId: number | undefined, useCurrentWhenMissing: boolean) => {
         const id = noteRoomId(storedRoomId, patientVisit.service_point_id, useCurrentWhenMissing);
         const name = resolveRoomName(id, roomNames, patientVisit.service_point_id, currentRoomName);
-        if (name || (roomsReady && id)) {
-            return (
-                <p className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-medium text-[#0B57D0] ring-1 ring-[#D7E3F4]">
-                    <MapPinIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 break-words">{name ? t('patient.noteTakenInRoom', { name }) : t('patient.noteRoomFallback', { id })}</span>
-                </p>
-            );
-        }
-        if (!roomsReady) return null;
+        const label = name
+            ? t('patient.noteTakenInRoom', { name })
+            : id
+                ? t('patient.noteRoomFallback', { id })
+                : t('patient.noteRoomUnknown');
+        if (!name && !id && !roomsReady) return null;
         return (
-            <p className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-medium text-[#3D4F6F] ring-1 ring-[#D7E3F4]">
-                <MapPinIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 break-words">{t('patient.noteRoomUnknown')}</span>
+            <p className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-[13px] text-[#5C6B80]">
+                <MapPinIcon className="h-3.5 w-3.5 shrink-0 text-[#0B57D0]" aria-hidden="true" />
+                <span className="min-w-0 break-words">{label}</span>
             </p>
         );
     };
 
-    const renderRoomNotes = (notes: VisitDetail[]) => (
-        <NoteCard header={roomLabel(notes[0]?.service_point_id, false)}>
-            {notes.map((note, index) => {
-                const blockId = `editor-${activeTab.id}-${note.id ?? index}`;
-                return (
-                    <div key={note.id ?? index} className={index > 0 ? 'border-t border-[#E6EEF8] pt-2' : ''}>
-                        {note.create_time ? (
-                            <p className="px-2 pt-1 text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(note.create_time)}</p>
-                        ) : null}
-                        <EditorComponent key={blockId}
-                            id={blockId}
-                            readOnly={true}
-                            data={note.notes}
-                            placeHolder=""
-                            className="min-h-0"
-                            onChange={() => {}}
-                            patientUuid={patientVisit.patient.uuid}
-                            visitId={patientVisit.id}
-                            journeyPointId={activeTab.id as string} />
-                    </div>
-                );
-            })}
-        </NoteCard>
-    );
+    const renderRoomNotes = (notes: VisitDetail[]) => {
+        const emptyNotes = notes.filter((note) => !noteHasContent(note.notes));
+        const filledNotes = notes.filter((note) => noteHasContent(note.notes));
+        return (
+            <>
+                {emptyNotes.map((note, index) => (
+                    <ArrivalRow
+                        key={note.id ?? `empty-${index}`}
+                        time={note.create_time ? formatDateTimeHHmm(note.create_time) : undefined}
+                        room={arrivalRoomName(note.service_point_id, false)}
+                    />
+                ))}
+                {filledNotes.length > 0 ? (
+                    <NoteCard header={(
+                        <>
+                            {roomLabel(filledNotes[0]?.service_point_id, false)}
+                            {filledNotes[0]?.create_time ? (
+                                <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(filledNotes[0].create_time)}</p>
+                            ) : null}
+                        </>
+                    )}>
+                        {filledNotes.map((note, index) => {
+                            const blockId = `editor-${activeTab.id}-${note.id ?? index}`;
+                            return (
+                                <div key={note.id ?? index} className={index > 0 ? 'border-t border-[#E6EEF8] pt-2' : ''}>
+                                    {index > 0 && note.create_time ? (
+                                        <p className="pb-1 text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(note.create_time)}</p>
+                                    ) : null}
+                                    <EditorComponent key={blockId}
+                                        id={blockId}
+                                        readOnly={true}
+                                        data={note.notes}
+                                        placeHolder=""
+                                        className="min-h-0"
+                                        onChange={() => {}}
+                                        patientUuid={patientVisit.patient.uuid}
+                                        visitId={patientVisit.id}
+                                        journeyPointId={activeTab.id as string} />
+                                </div>
+                            );
+                        })}
+                    </NoteCard>
+                ) : null}
+            </>
+        );
+    };
 
     const listedGroups = groupNotesByRoom(listedNotes);
     const showCurrentEditor = canEditNotes && isCurrentStep;
@@ -273,6 +329,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const visibleListedNotes = listedNotes.filter((note) => showRoom(noteRoomKey(note.service_point_id)));
     const visibleListedGroups = groupNotesByRoom(visibleListedNotes);
     const olderCurrentRoomNotes = listedNotes.filter((note) => noteRoomKey(note.service_point_id) === currentRoomKey);
+    const showCurrentArrival = showCurrentEditor && !writingNote && !noteHasContent(visitDetail?.notes);
 
     return (
         <div className='w-full max-w-4xl mx-auto'>
@@ -283,28 +340,36 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
                 {showCurrentEditor ? (
                     <div className={showRoom(currentRoomKey) ? 'space-y-4' : 'hidden'}>
-                        <NoteCard
-                            current
-                            header={(
-                                <>
-                                    {roomLabel(visitDetail?.service_point_id, !visitDetail)}
-                                    {visitDetail?.create_time ? (
-                                        <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(visitDetail.create_time)}</p>
-                                    ) : null}
-                                </>
-                            )}
-                        >
-                            <EditorComponent key={editorId}
-                                id={editorId}
-                                readOnly={false}
-                                data={visitDetail?.notes}
-                                placeHolder="Write your notes here..."
-                                className="min-h-[220px]"
-                                onChange={handleNoteChange}
-                                patientUuid={patientVisit.patient.uuid}
-                                visitId={patientVisit.id}
-                                journeyPointId={activeTab.id as string} />
-                        </NoteCard>
+                        {showCurrentArrival ? (
+                            <ArrivalRow
+                                time={visitDetail?.create_time ? formatDateTimeHHmm(visitDetail.create_time) : undefined}
+                                room={arrivalRoomName(visitDetail?.service_point_id, !visitDetail)}
+                                onAddNote={() => setWritingNote(true)}
+                            />
+                        ) : (
+                            <NoteCard
+                                current
+                                header={(
+                                    <>
+                                        {roomLabel(visitDetail?.service_point_id, !visitDetail)}
+                                        {visitDetail?.create_time ? (
+                                            <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(visitDetail.create_time)}</p>
+                                        ) : null}
+                                    </>
+                                )}
+                            >
+                                <EditorComponent key={editorId}
+                                    id={editorId}
+                                    readOnly={false}
+                                    data={visitDetail?.notes}
+                                    placeHolder="Write your notes here..."
+                                    className="min-h-[220px]"
+                                    onChange={handleNoteChange}
+                                    patientUuid={patientVisit.patient.uuid}
+                                    visitId={patientVisit.id}
+                                    journeyPointId={activeTab.id as string} />
+                            </NoteCard>
+                        )}
                         {olderCurrentRoomNotes.length > 0 && showRoom(currentRoomKey) ? renderRoomNotes(olderCurrentRoomNotes) : null}
                     </div>
                 ) : null}
@@ -322,18 +387,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                 ) : null}
 
                 {canEditNotes && !isCurrentStep && listedNotes.length === 0 ? (
-                    <NoteCard header={null}>
-                        <EditorComponent key={editorId}
-                            id={editorId}
-                            readOnly={true}
-                            data={undefined}
-                            placeHolder=""
-                            className="min-h-[120px]"
-                            onChange={() => {}}
-                            patientUuid={patientVisit.patient.uuid}
-                            visitId={patientVisit.id}
-                            journeyPointId={activeTab.id as string} />
-                    </NoteCard>
+                    <p className="py-6 text-center text-[15px] text-[#5C6B80]">{t('journey.earlierNotesEmpty')}</p>
                 ) : null}
 
                 {isReadOnlyTab && earlierGroups.length > 0 ? (

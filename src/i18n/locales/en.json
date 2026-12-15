@@ -123,6 +123,8 @@
     "noteTakenInRoom": "Taken in {{name}}",
     "noteRoomUnknown": "No room recorded",
     "noteRoomFallback": "Room {{id}}",
+    "noteArrived": "Arrived",
+    "addNote": "Add note",
     "notesFromOtherRooms": "Other notes on this step",
     "noteRooms": "Service points",
     "registerVisitFailed": "Failed to register patient visit. Please try again.",
