@@ -208,7 +208,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         if (!conflictDraft || !activeEditorNote) return;
         const merged = {
             ...activeEditorNote,
-            notes: mergeDraftIntoNoteNotes(activeEditorNote.notes, conflictDraft),
+            notes: mergeDraftIntoNoteNotes(updatedNoteRef.current?.notes ?? activeEditorNote.notes, conflictDraft),
         };
         updatedNoteRef.current = merged;
         setEditorNote(merged);
@@ -229,6 +229,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
     const saveNote = useCallback(async (): Promise<boolean> => {
         if (!canSaveVisitNote(activeTab.readOnly)) return false;
+        if (!isChangedRef.current) return false;
         const noteToSave = updatedNoteRef.current || activeEditorNote || newNoteRef.current;
 
         if (!noteToSave) {
@@ -254,17 +255,23 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                 const existing = await reloadNoteById(conflict.noteId);
                 if (existing?.id) {
                     const { editorNote: loaded, keptDraft } = noteAfterExistsConflict(existing, noteToSave.notes);
+                    const draftEmpty = !noteHasContent(keptDraft);
                     updatedNoteRef.current = loaded;
                     newNoteRef.current = null;
                     setEditorNote(loaded);
-                    setConflictDraft(
-                        keptDraft && typeof keptDraft === 'object'
-                            ? keptDraft as Record<string, unknown>
-                            : { blocks: [] },
-                    );
+                    if (draftEmpty) {
+                        setConflictDraft(null);
+                        setDirty(false);
+                    } else {
+                        setConflictDraft(
+                            keptDraft && typeof keptDraft === 'object'
+                                ? keptDraft as Record<string, unknown>
+                                : { blocks: [] },
+                        );
+                        setDirty(true);
+                    }
                     setEditorEpoch((n) => n + 1);
                     setWritingNote(true);
-                    setDirty(true);
                     showInfoToast(t('patient.noteExistsReload'));
                     return false;
                 }

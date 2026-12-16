@@ -23,11 +23,12 @@ function blockHasReadableText(raw: unknown): boolean {
   return true;
 }
 
-/** True when Editor.js blocks exist but only whitespace / empty paragraphs. */
+/** True when `blocks` is an array with no readable text. Other shapes are not whitespace-only. */
 export function notesAreWhitespaceOnly(notes: unknown): boolean {
   if (notes == null || typeof notes !== 'object') return true;
   const blocks = (notes as { blocks?: unknown }).blocks;
-  if (!Array.isArray(blocks) || blocks.length === 0) return true;
+  if (!Array.isArray(blocks)) return false;
+  if (blocks.length === 0) return true;
   return !blocks.some(blockHasReadableText);
 }
 
