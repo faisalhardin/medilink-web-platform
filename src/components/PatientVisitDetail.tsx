@@ -31,7 +31,7 @@ import { visitHadRoom } from '@utils/visitRoomMove';
 import { VisitRecallList } from './VisitRecallList';
 import VisitContributorPanel from './compensation/VisitContributorPanel';
 import ContentCard from './compensation/ContentCard';
-import { getServicePoint, listServicePoints } from '@requests/servicePoint';
+import { listServicePoints } from '@requests/servicePoint';
 import { visitCurrentRoomName } from '@utils/noteRoomLabel';
 
 function VisitFolderTab({
@@ -94,7 +94,6 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
     const [notesSaving, setNotesSaving] = useState(false);
     const [notesJustSaved, setNotesJustSaved] = useState(false);
     const notesHandleRef = useRef<VisitNotesHandle | null>(null);
-    const lookedUpRooms = useRef(new Set<number>());
     const [roomNames, setRoomNames] = useState<Record<number, string>>({});
     const [roomsReady, setRoomsReady] = useState(false);
     const viewPatientRecordDrawer = useDrawer();
@@ -268,11 +267,11 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
     }, [loadVisit])
 
     useEffect(() => {
-        lookedUpRooms.current.clear();
         setRoomNames({});
         setRoomsReady(false);
         let cancelled = false;
-        listServicePoints(undefined, { skipErrorReport: true })
+        // One list call; include_archived only lands when the caller can manage rooms.
+        listServicePoints({ include_archived: true }, { skipErrorReport: true })
             .then((rooms) => {
                 if (cancelled) return;
                 const next: Record<number, string> = {};
@@ -288,32 +287,6 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         };
     }, [patientVisitId]);
 
-    useEffect(() => {
-        if (!roomsReady) return;
-        const missing = [...new Set(
-            visitDetails
-                .map((detail) => detail.service_point_id)
-                .filter((id): id is number => typeof id === 'number' && id > 0 && !roomNames[id] && !lookedUpRooms.current.has(id)),
-        )];
-        if (missing.length === 0) return;
-        for (const id of missing) lookedUpRooms.current.add(id);
-        let cancelled = false;
-        Promise.all(missing.map((id) => getServicePoint(id, { skipErrorReport: true }).then((room) => [id, room.name] as const).catch(() => null)))
-            .then((rows) => {
-                if (cancelled) return;
-                setRoomNames((prev) => {
-                    const next = { ...prev };
-                    for (const row of rows) {
-                        if (row) next[row[0]] = row[1];
-                    }
-                    return next;
-                });
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [roomsReady, visitDetails, roomNames]);
-
     /**
      * Upserts (creates or updates) a patient visit detail record
      * Handles both new visit detail creation and existing record updates
@@ -326,7 +299,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
             // (which might include an ID or other server-generated fields)
             const resp = await UpsertPatientVisitDetailRequest({
                 id: visitDetail.id,
-                id_trx_patient_visit: visitDetail.id_patient_visit || visitDetail.id_trx_patient_visit || patientVisit.id,
+                id_trx_patient_visit: visitDetail.id_trx_patient_visit || patientVisit.id,
                 id_mst_journey_point: visitDetail.journey_point_id,
                 notes: visitDetail.notes,
                 service_point_id: visitDetail.service_point_id,

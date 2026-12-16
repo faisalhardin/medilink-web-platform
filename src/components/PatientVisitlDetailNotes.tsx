@@ -8,7 +8,7 @@ import { t } from 'i18next';
 import { showErrorToast } from '@utils/toast';
 import { formatDateTimeHHmm } from '@utils/common';
 import { noteHasContent } from '@utils/noteContent';
-import { groupNotesByRoom, noteForSameStepRoom, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName } from '@utils/noteRoomLabel';
+import { groupNotesByRoom, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName } from '@utils/noteRoomLabel';
 
 interface patientVisitProps {
     patientVisit: PatientVisit,
@@ -177,7 +177,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             newNoteRef.current = {
                 notes: notes,
                 journey_point_id: activeTab.id as string,
-                id_patient_visit: patientVisit.id,
+                id_trx_patient_visit: patientVisit.id,
                 service_point_id: patientVisit.service_point_id,
             };
         } else {
@@ -193,15 +193,11 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         if (!noteToSave) {
             return false;
         }
-        const existing = noteToSave.id
-            ? noteToSave
-            : {
-                ...noteToSave,
-                id: noteForSameStepRoom(tabNotes, activeTab.id, noteToSave.service_point_id ?? patientVisit.service_point_id)?.id,
-            };
+        // BE-7: a save without an id must not take over another note.
+        const payload = { ...noteToSave, id: noteIdForSave(noteToSave) };
 
         try {
-            await upsertVisitDetailFunc(existing);
+            await upsertVisitDetailFunc(payload);
             updatedNoteRef.current = null;
             setDirty(false);
             return true;
@@ -209,7 +205,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             showErrorToast(t('patient.saveNotesFailed'));
             return false;
         }
-    }, [activeTab.id, activeTab.readOnly, patientVisit.service_point_id, setDirty, tabNotes, upsertVisitDetailFunc, visitDetail]);
+    }, [activeTab.readOnly, setDirty, upsertVisitDetailFunc, visitDetail]);
 
     useImperativeHandle(ref, () => ({
         save: saveNote,
@@ -318,14 +314,12 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             }
         }
     }
-    const earlierGroups = isReadOnlyTab && earlierNotes ? groupNotesByRoom(earlierNotes) : [];
-    const earlierTabs = earlierGroups.map((group) => ({
-        id: noteRoomKey(group[0]?.service_point_id),
-        label: roomTabLabel(group[0]?.service_point_id, false),
-    }));
-    const activeTabs = isReadOnlyTab ? earlierTabs : roomTabs;
-    const activeRoom = activeTabs.some((tab) => tab.id === selectedRoom) ? selectedRoom as number : activeTabs[0]?.id;
-    const showRoom = (roomId: number) => activeTabs.length < 2 || activeRoom === roomId;
+    // Earlier notes tab: flat list (PM #91). Room tabs only on the current step.
+    const earlierFlat = isReadOnlyTab && earlierNotes
+        ? earlierNotes.slice().sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+        : [];
+    const activeRoom = roomTabs.some((tab) => tab.id === selectedRoom) ? selectedRoom as number : roomTabs[0]?.id;
+    const showRoom = (roomId: number) => roomTabs.length < 2 || activeRoom === roomId;
     const visibleListedNotes = listedNotes.filter((note) => showRoom(noteRoomKey(note.service_point_id)));
     const visibleListedGroups = groupNotesByRoom(visibleListedNotes);
     const olderCurrentRoomNotes = listedNotes.filter((note) => noteRoomKey(note.service_point_id) === currentRoomKey);
@@ -334,8 +328,8 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     return (
         <div className='w-full max-w-4xl mx-auto'>
             <div className='space-y-4'>
-                {activeTabs.length > 1 && activeRoom != null ? (
-                    <RoomTabs tabs={activeTabs} selected={activeRoom} onSelect={setSelectedRoom} />
+                {!isReadOnlyTab && roomTabs.length > 1 && activeRoom != null ? (
+                    <RoomTabs tabs={roomTabs} selected={activeRoom} onSelect={setSelectedRoom} />
                 ) : null}
 
                 {showCurrentEditor ? (
@@ -387,22 +381,51 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                 ) : null}
 
                 {canEditNotes && !isCurrentStep && listedNotes.length === 0 ? (
-                    <p className="py-6 text-center text-[15px] text-[#5C6B80]">{t('journey.earlierNotesEmpty')}</p>
+                    <p className="py-6 text-center text-[15px] text-[#5C6B80]">{t('patient.noNotesRecorded')}</p>
                 ) : null}
 
-                {isReadOnlyTab && earlierGroups.length > 0 ? (
+                {isReadOnlyTab && earlierFlat.length > 0 ? (
                     <div className="space-y-4">
-                        {earlierGroups
-                            .filter((group) => showRoom(noteRoomKey(group[0]?.service_point_id)))
-                            .map((group) => (
-                                <div key={group.map((note) => note.id ?? 'x').join('-')}>
-                                    {renderRoomNotes(group)}
-                                </div>
-                            ))}
+                        {earlierFlat.map((note, index) => {
+                            if (!noteHasContent(note.notes)) {
+                                return (
+                                    <ArrivalRow
+                                        key={note.id ?? `empty-${index}`}
+                                        time={note.create_time ? formatDateTimeHHmm(note.create_time) : undefined}
+                                        room={arrivalRoomName(note.service_point_id, false)}
+                                    />
+                                );
+                            }
+                            const blockId = `editor-${activeTab.id}-${note.id ?? index}`;
+                            return (
+                                <NoteCard
+                                    key={note.id ?? index}
+                                    header={(
+                                        <>
+                                            {roomLabel(note.service_point_id, false)}
+                                            {note.create_time ? (
+                                                <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(note.create_time)}</p>
+                                            ) : null}
+                                        </>
+                                    )}
+                                >
+                                    <EditorComponent key={blockId}
+                                        id={blockId}
+                                        readOnly={true}
+                                        data={note.notes}
+                                        placeHolder=""
+                                        className="min-h-0"
+                                        onChange={() => {}}
+                                        patientUuid={patientVisit.patient.uuid}
+                                        visitId={patientVisit.id}
+                                        journeyPointId={activeTab.id as string} />
+                                </NoteCard>
+                            );
+                        })}
                     </div>
                 ) : null}
 
-                {isReadOnlyTab && (!earlierNotes || earlierNotes.length === 0) ? (
+                {isReadOnlyTab && earlierFlat.length === 0 ? (
                     <div className='text-center py-8 text-gray-500'>
                         <p>{t('journey.earlierNotesEmpty')}</p>
                     </div>

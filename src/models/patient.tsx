@@ -117,10 +117,9 @@ export interface UpdatePatientVisitRequest {
 
 export interface PatientVisitDetail {
   id?: number;
-  id_trx_patient_visit?: number;
+  id_trx_patient_visit: number;
   name_mst_journey_point?: string;
   journey_point_id: string;
-  id_patient_visit: number;
   notes: Record<string, any>;
   service_point_id?: number;
   contributors?: string;

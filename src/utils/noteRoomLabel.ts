@@ -33,6 +33,11 @@ export function noteForSameStepRoom<T extends { id?: number; journey_point_id?: 
     .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
 }
 
+/** Upsert id: only the note's own id. Never borrow a sibling (BE-7). */
+export function noteIdForSave(note: { id?: number }): number | undefined {
+  return typeof note.id === 'number' ? note.id : undefined;
+}
+
 /** Latest note on this step that belongs to the visit's current room. */
 export function noteForCurrentRoom<T extends { id?: number; service_point_id?: number }>(
   notes: T[],

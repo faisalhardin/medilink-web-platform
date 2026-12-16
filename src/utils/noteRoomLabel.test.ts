@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupNotesByRoom, noteForCurrentRoom, noteForSameStepRoom, noteRoomId, otherNotesForTab, resolveRoomName, visitCurrentRoomName } from './noteRoomLabel';
+import { groupNotesByRoom, noteForCurrentRoom, noteForSameStepRoom, noteIdForSave, noteRoomId, otherNotesForTab, resolveRoomName, visitCurrentRoomName } from './noteRoomLabel';
 
 describe('noteRoomId', () => {
   it('uses the room stored on the note', () => {
@@ -41,6 +41,19 @@ describe('noteForSameStepRoom', () => {
     expect(noteForSameStepRoom(notes, 'finished', 1)?.id).toBe(66);
     expect(noteForSameStepRoom(notes, 'finished', 14)?.id).toBe(65);
     expect(noteForSameStepRoom(notes, 'tester', 1)).toBeUndefined();
+  });
+});
+
+describe('noteIdForSave', () => {
+  it('sends no id when the editor has no loaded note, even if a sibling exists', () => {
+    const sibling = { id: 66, journey_point_id: 'finished', service_point_id: 1 };
+    const draft = { journey_point_id: 'finished', service_point_id: 1, notes: {} };
+    expect(noteForSameStepRoom([sibling], 'finished', 1)?.id).toBe(66);
+    expect(noteIdForSave(draft)).toBeUndefined();
+  });
+
+  it('keeps the note own id on update', () => {
+    expect(noteIdForSave({ id: 42 })).toBe(42);
   });
 });
 

@@ -3,11 +3,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { GetPatientVisitDetailedByID, ListPatients, ListVisitsByParams, RegisterPatientRequest } from "@requests/patient";
+import { DiagnosisEntry, PROGNOSIS_OPTIONS } from "@models/diagnosis";
 import { GetPatientParam, GetPatientVisitDetailedResponse, Patient, Patient as PatientModel, PatientVisit, PatientVisitDetail, PatientVisitsComponentProps, RegisterPatient as RegisterPatientModel } from "@models/patient";
+import { procedureCategoryLabel } from "@models/procedure";
 import { EditorComponent } from "./EditorComponent";
 import { isValidIndonesianNIK, isValidIndonesianPhone, normalizeIndonesianPhone } from "@utils/common";
-import { noteHasContent } from "@utils/noteContent";
-import { listServicePoints } from "@requests/servicePoint";
 import HorizontalScroll from "./HorizontalScroll";
 
 type VisitProductLine = {
@@ -40,6 +40,28 @@ function hasAnamnesaContent(anamnesa: NonNullable<GetPatientVisitDetailedRespons
     if (anamnesa.chief_complaint?.trim()) return true;
     if (anamnesa.secondary_complaint?.trim()) return true;
     return false;
+}
+
+function formatVisitAnamnesaVitals(anamnesa: NonNullable<GetPatientVisitDetailedResponse['anamnesa']>): string | null {
+    const vs = anamnesa.vital_signs;
+    if (!vs) return null;
+    const parts: string[] = [];
+    if (vs.systolic !== '' && vs.systolic != null && vs.diastolic !== '' && vs.diastolic != null) {
+        parts.push(`BP ${vs.systolic}/${vs.diastolic}`);
+    }
+    const raw = vs as unknown as Record<string, unknown>;
+    const pulse =
+        typeof raw.pulse === 'number' && raw.pulse > 0
+            ? raw.pulse
+            : vs.heart_rate !== '' && vs.heart_rate != null && Number(vs.heart_rate) > 0
+                ? Number(vs.heart_rate)
+                : null;
+    if (pulse != null) parts.push(`Pulse ${pulse}`);
+    return parts.length ? parts.join(' · ') : null;
+}
+
+function prognosisLabel(value: NonNullable<DiagnosisEntry['prognosis']>): string {
+    return PROGNOSIS_OPTIONS.find((o) => o.value === value)?.label ?? value;
 }
 
 interface PatientListComponentProps {
@@ -568,7 +590,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
     const [activeTab, setActiveTab] = useState<number>(0);
     const [isLoading, setIsLoading] = useState(false);
     const [isLoadingDetail, setIsLoadingDetail] = useState(false);
-    const [roomNames, setRoomNames] = useState<Record<number, string>>({});
+    const [expandedProcedureKey, setExpandedProcedureKey] = useState<string | null>(null);
     // Pagination states
     const [currentOffset, setCurrentOffset] = useState(offset || 0);
     const [hasMoreVisits, setHasMoreVisits] = useState(true);
@@ -649,6 +671,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
     }, [patient_uuid, internalPatient]);
 
     useLayoutEffect(() => {
+        setExpandedProcedureKey(null);
         if (activeTab === 0) {
             setVisitDetail(null);
             setIsLoadingDetail(false);
@@ -684,35 +707,6 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         };
     }, [activeTab]);
 
-    useEffect(() => {
-        if (!visitDetail) {
-            setRoomNames({});
-            return;
-        }
-        let cancelled = false;
-        listServicePoints(
-            visitDetail.board_id ? { board_id: visitDetail.board_id } : undefined,
-            { skipErrorReport: true },
-        )
-            .then((rooms) => {
-                if (cancelled) return;
-                const next: Record<number, string> = {};
-                for (const room of rooms) next[room.id] = room.name;
-                if (visitDetail.service_point_id && visitDetail.service_point_name) {
-                    next[visitDetail.service_point_id] = visitDetail.service_point_name;
-                }
-                if (visitDetail.service_point?.id && visitDetail.service_point.name) {
-                    next[visitDetail.service_point.id] = visitDetail.service_point.name;
-                }
-                setRoomNames(next);
-            })
-            .catch(() => {
-                if (!cancelled) setRoomNames({});
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [visitDetail]);
 
     // Helper function to format date
     const formatDateTime = (dateString: string): string => {
@@ -735,28 +729,31 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         });
     }
 
-    const getStatusPillClass = (_: PatientVisitDetail): string => {
-        const isCompleted = true;
-        return isCompleted
-            ? 'bg-[#F3F6FB] text-[#3D4F6F]'
-            : 'bg-[#E8F1FF] text-[#0B57D0]';
-    };
-
-    const getStatusText = (_: PatientVisitDetail): string => {
-        const isCompleted = true;
-        return isCompleted ? t('journey.completed') : t('journey.inProgress');
-    };
-
-    const formatTime = (dateString: string): string => {
+    // Helper function to format relative time
+    const formatRelativeTime = (dateString: string): string => {
         const date = new Date(dateString);
-        if (Number.isNaN(date.getTime())) return '';
-        return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const now = new Date();
+        const diffInHours = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60));
+
+        if (diffInHours < 1) return 'Just now';
+        if (diffInHours < 24) return `${diffInHours}h ago`;
+        if (diffInHours < 168) return `${Math.floor(diffInHours / 24)}d ago`;
+        return formatDateTime(dateString);
     };
 
-    const journeyPointRoomLabel = (roomId?: number): string => {
-        if (!roomId) return t('patient.noteRoomUnknown');
-        const name = roomNames[roomId];
-        return name ? t('patient.noteTakenInRoom', { name }) : t('patient.noteRoomFallback', { id: roomId });
+    // Helper function to get status color
+    const getStatusColor = (_: PatientVisitDetail): string => {
+        const isCompleted = true;// createTime.getTime() !== updateTime.getTime();
+
+        return isCompleted ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800';
+    };
+
+    // Helper function to get status text
+    const getStatusText = (_: PatientVisitDetail): string => {
+
+        const isCompleted = true;
+
+        return isCompleted ? t('journey.completed') : t('journey.inProgress');
     };
 
     // Helper function to format currency
@@ -782,23 +779,47 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         const hasProducts = productLines.length > 0;
         const hasJourney = journeyLen > 0;
         const hasVisitWallContent = hasJourney || hasProducts || hasAnamnesa || hasDiagnoses || hasProcedures;
-        const productsTotal = productLines.reduce((sum, product) => sum + product.lineTotal, 0);
-        const primaryProcedure = procedures[0];
+        const extraCards =
+            (hasAnamnesa ? 1 : 0) + (hasDiagnoses ? 1 : 0) + (hasProducts ? 1 : 0) + (hasProcedures ? 1 : 0);
+        const totalWallItems = extraCards + journeyLen;
+        const useNarrowWall = totalWallItems <= 1;
+        const overviewParts: string[] = [];
+        if (hasJourney) overviewParts.push(`${journeyLen} journey point${journeyLen !== 1 ? 's' : ''}`);
+        if (hasAnamnesa) overviewParts.push('Anamnesa');
+        if (hasDiagnoses) overviewParts.push(`${diagnoses.length} diagnosis${diagnoses.length !== 1 ? 'es' : ''}`);
+        if (hasProcedures) overviewParts.push(`${procedures.length} procedure${procedures.length !== 1 ? 's' : ''}`);
+        if (hasProducts) overviewParts.push(`${productLines.length} product${productLines.length !== 1 ? 's' : ''}`);
+        const overviewSummary =
+            overviewParts.length > 0 ? overviewParts.join(' · ') : 'No recorded items';
+        const anamnesaVitals =
+            hasAnamnesa && rawAnamnesa ? formatVisitAnamnesaVitals(rawAnamnesa) : null;
+        const latestDiagnosisUpdate = diagnoses.reduce<string | undefined>((acc, d) => {
+            if (!d.updated_at) return acc;
+            if (!acc || new Date(d.updated_at) > new Date(acc)) return d.updated_at;
+            return acc;
+        }, undefined);
+        const latestProcedureUpdate = procedures.reduce<string | undefined>((acc, p) => {
+            if (!p.updated_at) return acc;
+            if (!acc || new Date(p.updated_at) > new Date(acc)) return p.updated_at;
+            return acc;
+        }, undefined);
         return {
             productLines,
-            productsTotal,
+            journeyLen,
             hasAnamnesa,
             anamnesa: rawAnamnesa,
+            anamnesaVitals,
             diagnoses,
             hasDiagnoses,
             procedures,
-            primaryProcedure,
             hasProcedures,
             hasProducts,
             hasJourney,
             hasVisitWallContent,
-            hasClinicalSummary: hasAnamnesa || hasDiagnoses,
-            hasProcProductSummary: hasProcedures || hasProducts,
+            useNarrowWall,
+            overviewSummary,
+            latestDiagnosisUpdate,
+            latestProcedureUpdate,
         };
     }, [visitDetail]);
 
@@ -854,8 +875,8 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                     key={visit.id}
                                     onClick={() => setActiveTab(visit.id)}
                                     className={`w-24 min-w-24 max-w-24 py-2 px-1 border-b-4 font-medium transition-colors cursor-pointer ${activeTab === visit.id
-                                        ? 'border-[#0B57D0] text-[#0B57D0]'
-                                        : 'border-transparent text-[#5C6B80] hover:text-[#3D4F6F] hover:border-[#D7E3F4]'
+                                        ? 'border-blue-500 text-blue-600'
+                                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                                         }`}
                                 >
                                     <div className="flex flex-col items-center w-full">
@@ -874,7 +895,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                 <button
                                     onClick={loadMoreVisits}
                                     disabled={isLoadingMore}
-                                    className="w-24 min-w-24 max-w-24 py-2 px-1 flex flex-col items-center justify-center border-b-4 border-transparent text-[#0B57D0] hover:text-[#0847B0] hover:border-[#D7E3F4] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="w-24 min-w-24 max-w-24 py-2 px-1 flex flex-col items-center justify-center border-b-4 border-transparent text-blue-600 hover:text-blue-800 hover:border-blue-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {isLoadingMore ? (
                                         <>
@@ -899,163 +920,424 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                 </div>
             </div>
 
-            {/* Active Visit Content — Option B: summary + care path spine */}
+            {/* Active Visit Content */}
             {isLoadingDetail && (
-                <div className="rounded-2xl border border-[#D7E3F4] bg-white overflow-hidden">
+                <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
                     <div className="flex items-center justify-center py-16">
                         <div className="flex items-center space-x-2">
-                            <svg className="animate-spin h-5 w-5 text-[#0B57D0]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <svg className="animate-spin h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                             </svg>
-                            <span className="text-[13px] text-[#5C6B80]">Loading visit details...</span>
+                            <span className="text-gray-600">Loading visit details...</span>
                         </div>
                     </div>
                 </div>
             )}
             {!isLoadingDetail && visitDetail && visitDetail.id === activeTab && visitWall && (
-                <div className="space-y-3">
-                    <p className="text-[13px] text-[#5C6B80]">
-                        <span className="font-medium text-[#0D1B2A]">Visit #{visitDetail.id}</span>
-                        <span className="mx-2 text-[#C5D0E0]">·</span>
-                        <span>Started {formatDateTime(visitDetail.create_time)}</span>
-                    </p>
-
-                    {!visitWall.hasVisitWallContent ? (
-                        <div className="rounded-[28px] border border-dashed border-[#D7E3F4] px-6 py-16 text-center text-[15px] text-[#5C6B80]">
-                            {t('patient.noVisitOverviewYet', 'This visit has no journey points, anamnesa, diagnoses, procedures, or ordered products recorded.')}
+                <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                    {/* Visit Header */}
+                    <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h3 className="text-lg font-semibold text-gray-900">
+                                    Visit #{visitDetail.id}
+                                </h3>
+                                <p className="text-sm text-gray-600 mt-1">
+                                    Started {formatDateTime(visitDetail.create_time)}
+                                </p>
+                            </div>
+                            <div className="text-right">
+                                <div className="text-sm text-gray-500 max-w-xs sm:max-w-md">
+                                    {visitWall.overviewSummary}
+                                </div>
+                            </div>
                         </div>
-                    ) : (
-                        <>
-                            {(visitWall.hasClinicalSummary || visitWall.hasProcProductSummary) && (
-                                <div className="grid gap-2">
-                                    {visitWall.hasClinicalSummary && (
-                                        <div className="rounded-2xl border border-[#D7E3F4] bg-[#F7FAFF] px-3.5 py-3">
-                                            <h4 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#5C6B80]">
-                                                {t('patient.clinicalSummary')}
-                                            </h4>
-                                            {visitWall.hasAnamnesa && visitWall.anamnesa?.chief_complaint?.trim() ? (
-                                                <p className="mt-1 text-sm font-medium text-[#0D1B2A]">
-                                                    {visitWall.anamnesa.chief_complaint}
-                                                </p>
+                    </div>
+
+                    {/* Visit overview — journey, anamnesa, diagnoses, products */}
+                    <div className="p-6">
+                        {!visitWall.hasVisitWallContent ? (
+                            <div className="text-center py-12">
+                                <div className="text-gray-400 mb-4">
+                                    <svg className="mx-auto h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                    </svg>
+                                </div>
+                                <h3 className="text-sm font-medium text-gray-900 mb-2">No visit overview yet</h3>
+                                <p className="text-sm text-gray-500">
+                                    This visit has no journey points, anamnesa, diagnoses, procedures, or ordered products recorded.
+                                </p>
+                            </div>
+                        ) : (
+                            <div
+                                className={`w-full ${visitWall.useNarrowWall
+                                    ? 'max-w-2xl mx-auto'
+                                    : isInDrawer ? 'columns-1 gap-6' : 'columns-1 md:columns-2 gap-6'
+                                    }`}
+                            >
+                                {/* Anamnesa */}
+                                {visitWall.hasAnamnesa && visitWall.anamnesa && (
+                                    <div className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-200 break-inside-avoid mb-6">
+                                        <div className="p-4 border-b border-gray-100">
+                                            <div className="flex items-center justify-between mb-3">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className="h-8 w-8 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-full flex items-center justify-center text-white">
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6M5 5a2 2 0 012-2h10a2 2 0 012 2v14l-7-4-7 4V5z" />
+                                                        </svg>
+                                                    </div>
+                                                    <h4 className="text-base font-semibold text-gray-900">Anamnesa</h4>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="p-4 space-y-3 text-sm text-gray-800">
+                                            {visitWall.anamnesa.chief_complaint?.trim() ? (
+                                                <div>
+                                                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Chief complaint</p>
+                                                    <p className="mt-0.5">{visitWall.anamnesa.chief_complaint}</p>
+                                                </div>
                                             ) : null}
-                                            {visitWall.hasDiagnoses ? (
-                                                <div className="mt-2 flex flex-wrap gap-1.5">
-                                                    {visitWall.diagnoses.map((row) => (
-                                                        <span
-                                                            key={row.id ?? `diag-${row.rank}-${row.icd10_code}`}
-                                                            className={`inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-[12px] font-medium ${
-                                                                row.type === 'primary'
-                                                                    ? 'bg-[#E8F1FF] text-[#0B57D0]'
-                                                                    : 'bg-[#F3F6FB] text-[#3D4F6F]'
-                                                            }`}
-                                                        >
-                                                            <span className="truncate">
-                                                                {row.icd10_code}
-                                                                {row.icd10_display ? ` ${row.icd10_display}` : ''}
-                                                            </span>
-                                                        </span>
-                                                    ))}
+                                            {visitWall.anamnesa.secondary_complaint?.trim() ? (
+                                                <div>
+                                                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Secondary / additional</p>
+                                                    <p className="mt-0.5">{visitWall.anamnesa.secondary_complaint}</p>
+                                                </div>
+                                            ) : null}
+                                            {(() => {
+                                                const hist = (visitWall.anamnesa as { history_of_illness?: string | null }).history_of_illness;
+                                                return hist?.trim() ? (
+                                                    <div>
+                                                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">History of illness</p>
+                                                        <p className="mt-0.5">{hist}</p>
+                                                    </div>
+                                                ) : null;
+                                            })()}
+                                            {visitWall.anamnesaVitals ? (
+                                                <div>
+                                                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Vitals</p>
+                                                    <p className="mt-0.5 text-gray-700">{visitWall.anamnesaVitals}</p>
                                                 </div>
                                             ) : null}
                                         </div>
-                                    )}
-                                    {visitWall.hasProcProductSummary && (
-                                        <div className="rounded-2xl border border-[#D7E3F4] bg-[#F7FAFF] px-3.5 py-3">
-                                            <h4 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#5C6B80]">
-                                                {t('patient.proceduresAndProducts')}
-                                            </h4>
-                                            {visitWall.hasProcedures && visitWall.primaryProcedure ? (
-                                                <>
-                                                    <p className="mt-1 text-sm font-medium text-[#0D1B2A]">
-                                                        {visitWall.primaryProcedure.icd9cm_display
-                                                            || visitWall.primaryProcedure.product_name
-                                                            || visitWall.primaryProcedure.icd9cm_code
-                                                            || t('patient.procedure')}
-                                                    </p>
-                                                    <p className="mt-1 text-[13px] text-[#5C6B80]">
-                                                        {[
-                                                            visitWall.primaryProcedure.doctor_name,
-                                                            visitWall.procedures.length > 1
-                                                                ? t('patient.moreProcedures', { count: visitWall.procedures.length - 1 })
-                                                                : null,
-                                                            visitWall.hasProducts
-                                                                ? `${formatCurrency(visitWall.productsTotal)} · ${t('patient.productItemCount', { count: visitWall.productLines.length })}`
-                                                                : null,
-                                                        ].filter(Boolean).join(' · ')}
-                                                    </p>
-                                                </>
-                                            ) : visitWall.hasProducts ? (
-                                                <p className="mt-1 text-sm font-semibold tabular-nums text-[#0D1B2A]">
-                                                    {formatCurrency(visitWall.productsTotal)}
-                                                    <span className="ml-2 text-[13px] font-normal text-[#5C6B80]">
-                                                        {t('patient.productItemCount', { count: visitWall.productLines.length })}
-                                                    </span>
-                                                </p>
-                                            ) : null}
+                                        <div className="px-4 py-3 bg-gray-50 rounded-b-xl border-t border-gray-100">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+                                                <span>
+                                                    {visitWall.anamnesa.doctor_name || visitWall.anamnesa.nurse_name
+                                                        ? [visitWall.anamnesa.doctor_name, visitWall.anamnesa.nurse_name].filter(Boolean).join(' · ')
+                                                        : 'Staff'}
+                                                </span>
+                                                <span>
+                                                    {(() => {
+                                                        const u = (visitWall.anamnesa as { updated_at?: string }).updated_at;
+                                                        return u ? `Updated ${formatRelativeTime(u)}` : '';
+                                                    })()}
+                                                </span>
+                                            </div>
                                         </div>
-                                    )}
-                                </div>
-                            )}
+                                    </div>
+                                )}
 
-                            {visitDetail.patient_journeypoints == undefined ? (
-                                <div className="rounded-2xl border border-dashed border-[#D7E3F4] px-4 py-8 text-center text-[13px] text-[#5C6B80]">
-                                    {t('patient.noNotesAvailable', 'No notes available')}
-                                </div>
-                            ) : visitWall.hasJourney ? (
-                                <div>
-                                    <h4 className="mb-3 text-[15px] font-semibold tracking-[-0.01em] text-[#0D1B2A]">
-                                        {t('patient.carePath')}
-                                    </h4>
-                                    <ol className="relative ml-2 space-y-0 border-l-2 border-[#E6EEF8] pl-5">
-                                        {visitDetail.patient_journeypoints?.map((journeyPoint, index) => {
-                                            const hasNote = noteHasContent(journeyPoint.notes);
-                                            return (
-                                                <li key={journeyPoint.id ?? `jp-${journeyPoint.journey_point_id}-${index}`} className="relative pb-5 last:pb-0">
-                                                    <span
-                                                        className={`absolute -left-[1.625rem] top-1.5 h-2.5 w-2.5 rounded-full ring-[3px] ${
-                                                            hasNote
-                                                                ? 'bg-[#0B57D0] ring-[#E8F1FF]'
-                                                                : 'bg-[#8A97AB] ring-[#F3F6FB]'
-                                                        }`}
-                                                        aria-hidden="true"
-                                                    />
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <h5 className="text-sm font-semibold text-[#0D1B2A]">
-                                                            {journeyPoint.name_mst_journey_point}
-                                                        </h5>
-                                                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium ${getStatusPillClass(journeyPoint)}`}>
-                                                            {getStatusText(journeyPoint)}
+                                {/* Diagnoses */}
+                                {visitWall.hasDiagnoses && (
+                                    <div className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-200 break-inside-avoid mb-6">
+                                        <div className="p-4 border-b border-gray-100">
+                                            <div className="flex items-center justify-between mb-3">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className="h-8 w-8 bg-gradient-to-br from-rose-500 to-red-600 rounded-full flex items-center justify-center text-white">
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                                                        </svg>
+                                                    </div>
+                                                    <h4 className="text-base font-semibold text-gray-900">Diagnoses</h4>
+                                                </div>
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-rose-100 text-rose-800">
+                                                    {visitWall.diagnoses.length} record{visitWall.diagnoses.length !== 1 ? 's' : ''}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="p-4 space-y-3">
+                                            {visitWall.diagnoses.map((row) => (
+                                                <div
+                                                    key={row.id ?? `diag-${row.rank}-${row.icd10_code}`}
+                                                    className="border border-gray-100 rounded-lg p-3 bg-gray-50/80"
+                                                >
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="text-xs font-mono text-gray-500">{row.icd10_code}</p>
+                                                            <p className="text-sm font-medium text-gray-900 mt-0.5">{row.icd10_display}</p>
+                                                            {row.doctor_name ? (
+                                                                <p className="text-xs text-gray-500 mt-1">{row.doctor_name}</p>
+                                                            ) : null}
+                                                        </div>
+                                                        <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium uppercase bg-white border border-gray-200 text-gray-700">
+                                                            {row.type}
                                                         </span>
                                                     </div>
-                                                    <p className="mt-0.5 text-[12px] text-[#5C6B80]">
-                                                        {[formatTime(journeyPoint?.create_time || ''), journeyPointRoomLabel(journeyPoint.service_point_id)]
-                                                            .filter(Boolean)
-                                                            .join(' · ')}
-                                                    </p>
-                                                    {hasNote ? (
-                                                        <div className="mt-2 overflow-y-auto rounded-2xl border border-[#D7E3F4] bg-white px-3 py-2.5">
-                                                            <EditorComponent
-                                                                id={`editor-${journeyPoint.id}`}
-                                                                data={journeyPoint.notes}
-                                                                onChange={() => {}}
-                                                                placeHolder=""
-                                                                readOnly={true}
-                                                            />
-                                                        </div>
-                                                    ) : (
-                                                        <p className="mt-1 text-[13px] italic text-[#5C6B80]">
-                                                            {t('patient.noNotesRecorded')}
+                                                    {row.prognosis ? (
+                                                        <p className="text-xs text-gray-600 mt-2">
+                                                            Prognosis: <span className="font-medium">{prognosisLabel(row.prognosis)}</span>
                                                         </p>
-                                                    )}
-                                                </li>
-                                            );
-                                        })}
-                                    </ol>
-                                </div>
-                            ) : null}
-                        </>
-                    )}
+                                                    ) : null}
+                                                    {row.note?.trim() ? (
+                                                        <p className="text-xs text-gray-600 mt-1">{row.note}</p>
+                                                    ) : null}
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className="px-4 py-3 bg-gray-50 rounded-b-xl border-t border-gray-100 text-xs text-gray-500">
+                                            {visitWall.latestDiagnosisUpdate
+                                                ? `Last updated ${formatRelativeTime(visitWall.latestDiagnosisUpdate)}`
+                                                : null}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Procedures */}
+                                {visitWall.hasProcedures && (
+                                    <div className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-200 break-inside-avoid mb-6">
+                                        <div className="p-4 border-b border-gray-100">
+                                            <div className="flex items-center justify-between mb-3">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className="h-8 w-8 bg-gradient-to-br from-teal-500 to-cyan-600 rounded-full flex items-center justify-center text-white">
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243zm2.122-8.485a3 3 0 10-4.243-4.242 3 3 0 004.243 4.242z" />
+                                                        </svg>
+                                                    </div>
+                                                    <h4 className="text-base font-semibold text-gray-900">Procedures</h4>
+                                                </div>
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-teal-100 text-teal-800">
+                                                    {visitWall.procedures.length} record{visitWall.procedures.length !== 1 ? 's' : ''}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="p-4 space-y-2">
+                                            {visitWall.procedures.map((row) => {
+                                                const procKey = String(row.id ?? `proc-${row.rank}`);
+                                                const isExpanded = expandedProcedureKey === procKey;
+                                                const hasDetails = !!(
+                                                    row.nurse_name?.trim() ||
+                                                    row.planned_at ||
+                                                    row.duration?.trim() ||
+                                                    row.description?.trim() ||
+                                                    row.notes?.trim()
+                                                );
+                                                const formattedPlannedAt = row.planned_at
+                                                    ? (() => {
+                                                        const d = new Date(row.planned_at);
+                                                        return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1970
+                                                            ? null
+                                                            : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                                                    })()
+                                                    : null;
+
+                                                return (
+                                                    <div
+                                                        key={procKey}
+                                                        className="border border-gray-100 rounded-lg bg-gray-50/80 overflow-hidden"
+                                                    >
+                                                        {/* Summary row — always visible, clickable when details exist */}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => hasDetails && setExpandedProcedureKey(isExpanded ? null : procKey)}
+                                                            className={`w-full text-left p-3 flex items-start gap-2 transition-colors ${hasDetails ? 'cursor-pointer hover:bg-teal-50/60 active:bg-teal-100/40' : 'cursor-default'}`}
+                                                        >
+                                                            <div className="min-w-0 flex-1">
+                                                                {row.icd9cm_code ? (
+                                                                    <p className="text-xs font-mono text-gray-500">{row.icd9cm_code}</p>
+                                                                ) : null}
+                                                                {row.icd9cm_display ? (
+                                                                    <p className="text-sm font-medium text-gray-900 mt-0.5">{row.icd9cm_display}</p>
+                                                                ) : null}
+                                                                {row.doctor_name ? (
+                                                                    <p className="text-xs text-gray-500 mt-1">{row.doctor_name}</p>
+                                                                ) : null}
+                                                                {row.product_name ? (
+                                                                    <p className="text-xs text-gray-500 mt-0.5">{row.product_name}</p>
+                                                                ) : null}
+                                                            </div>
+                                                            <div className="shrink-0 flex items-center gap-1.5 mt-0.5">
+                                                                {row.category ? (
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-white border border-gray-200 text-gray-700">
+                                                                        {procedureCategoryLabel(row.category)}
+                                                                    </span>
+                                                                ) : null}
+                                                                {hasDetails && (
+                                                                    <svg
+                                                                        className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                                                                        fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                                                                    >
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                                                    </svg>
+                                                                )}
+                                                            </div>
+                                                        </button>
+
+                                                        {/* Expanded detail */}
+                                                        {isExpanded && (
+                                                            <div className="px-3 pb-3 pt-1 border-t border-gray-100 bg-white">
+                                                                <dl className="space-y-1.5">
+                                                                    {row.nurse_name?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="text-[11px] text-gray-400 w-24 shrink-0 pt-px">Perawat</dt>
+                                                                            <dd className="text-xs text-gray-700">{row.nurse_name}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {formattedPlannedAt ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="text-[11px] text-gray-400 w-24 shrink-0 pt-px">Tanggal Rencana</dt>
+                                                                            <dd className="text-xs text-gray-700">{formattedPlannedAt}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {row.duration?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="text-[11px] text-gray-400 w-24 shrink-0 pt-px">Durasi</dt>
+                                                                            <dd className="text-xs text-gray-700">{row.duration}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {row.description?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="text-[11px] text-gray-400 w-24 shrink-0 pt-px">Prosedur</dt>
+                                                                            <dd className="text-xs text-gray-700 whitespace-pre-wrap">{row.description}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {row.notes?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="text-[11px] text-gray-400 w-24 shrink-0 pt-px">Keterangan</dt>
+                                                                            <dd className="text-xs text-gray-700 whitespace-pre-wrap">{row.notes}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                </dl>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="px-4 py-3 bg-gray-50 rounded-b-xl border-t border-gray-100 text-xs text-gray-500">
+                                            {visitWall.latestProcedureUpdate
+                                                ? `Last updated ${formatRelativeTime(visitWall.latestProcedureUpdate)}`
+                                                : null}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Products */}
+                                {visitWall.hasProducts && (
+                                    <div className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-200 break-inside-avoid mb-6">
+                                        <div className="p-4 border-b border-gray-100">
+                                            <div className="flex items-center justify-between mb-3">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className="h-8 w-8 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13l-2.5 5h13a1 1 0 001-1V6H6" />
+                                                            <circle cx="9" cy="20" r="1" stroke="currentColor" strokeWidth={2} fill="none" />
+                                                            <circle cx="17" cy="20" r="1" stroke="currentColor" strokeWidth={2} fill="none" />
+                                                        </svg>
+                                                    </div>
+                                                    <h4 className="text-base font-semibold text-gray-900">
+                                                        {t('product.products_ordered')}
+                                                    </h4>
+                                                </div>
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                                                    {visitWall.productLines.length} item{visitWall.productLines.length !== 1 ? 's' : ''}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="p-4">
+                                            <div className="space-y-3">
+                                                {visitWall.productLines.map((product) => (
+                                                    <div key={product.id} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-b-0">
+                                                        <div className="flex-1 min-w-0">
+                                                            <p className="text-sm font-medium text-gray-900 truncate">
+                                                                {product.name}
+                                                            </p>
+                                                            <p className="text-xs text-gray-500">
+                                                                {product.quantity} {product.unit_type}
+                                                            </p>
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <p className="text-sm font-semibold text-gray-900">
+                                                                {formatCurrency(product.lineTotal)}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="px-4 py-3 bg-gray-50 rounded-b-xl border-t border-gray-100">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-sm font-semibold text-gray-900">Total</span>
+                                                <span className="text-lg font-bold text-gray-900">
+                                                    {formatCurrency(visitWall.productLines.reduce((sum, product) => sum + product.lineTotal, 0))}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {visitDetail.patient_journeypoints == undefined ? (
+                                    <div className="text-center py-8">
+                                        <div className="inline-flex items-center px-3 py-2 bg-gray-50 rounded-lg text-sm text-gray-500">
+                                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                            </svg>
+                                            No notes available
+                                        </div>
+                                    </div>
+                                ) : (
+                                    visitDetail.patient_journeypoints?.map((journeyPoint, index) => (
+                                        <div
+                                            key={journeyPoint.id ?? `jp-${journeyPoint.journey_point_id}-${index}`}
+                                            className={`bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-200 break-inside-avoid mb-6 ${visitDetail.patient_journeypoints?.length === 1 ? 'w-full' : ''
+                                                }`}
+                                        >
+                                            <div className="p-4 border-b border-gray-100">
+                                                <div className="flex items-center justify-between mb-3">
+                                                    <div className="flex items-center space-x-3">
+                                                        <div className="h-8 w-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                                                            {index + 1}
+                                                        </div>
+                                                        <h4 className="text-base font-semibold text-gray-900">
+                                                            {journeyPoint.name_mst_journey_point}
+                                                        </h4>
+                                                    </div>
+                                                    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(journeyPoint)}`}>
+                                                        {getStatusText(journeyPoint)}
+                                                    </span>
+                                                </div>
+                                                <div className="space-y-2 text-xs text-gray-500">
+                                                    <div className="flex items-center space-x-2">
+                                                        <svg className="h-3 w-3 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                        </svg>
+                                                        <span>Started {formatDateTime(journeyPoint?.create_time || '')}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="p-4">
+                                                <div className="bg-gray-50 rounded-lg border border-gray-200 px-2 min-h-[100px] overflow-y-auto">
+                                                    <EditorComponent
+                                                        id={`editor-${journeyPoint.id}`}
+                                                        data={journeyPoint.notes}
+                                                        onChange={(_) => {
+                                                        }}
+                                                        placeHolder="Jot here..."
+                                                        readOnly={true}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="px-4 py-3 bg-gray-50 rounded-b-xl border-t border-gray-100">
+                                                <div className="flex items-center justify-between text-xs text-gray-500">
+                                                    <span>Last updated {formatRelativeTime(journeyPoint?.create_time || '')}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
             {!isLoadingDetail && !visitDetail && activeTab !== 0 && (
