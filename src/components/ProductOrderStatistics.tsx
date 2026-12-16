@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowsPointingInIcon,
   ArrowsPointingOutIcon,
@@ -37,11 +38,12 @@ import {
 const MAX_RANGE_DAYS = 31;
 const HOUR_GRANULARITY_MAX_DAYS = 3;
 
-const GRANULARITY_OPTIONS: { value: Granularity; label: string }[] = [
-  { value: 'hour', label: 'Hour' },
-  { value: 'day', label: 'Day' },
-  { value: 'week', label: 'Week' },
-];
+const fieldClass =
+  'h-9 rounded-full border border-[#D7E3F4] bg-white px-3 text-sm text-[#0D1B2A] outline-none focus:border-[#0B57D0] focus:ring-4 focus:ring-[#0B57D0]/15';
+const primaryButton =
+  'h-9 shrink-0 rounded-full bg-[#0B57D0] px-4 text-sm font-semibold text-white hover:bg-[#0847B0] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/25 disabled:opacity-50';
+
+const GRANULARITY_OPTIONS: Granularity[] = ['hour', 'day', 'week'];
 
 type ChartPoint = {
   label: string;
@@ -67,43 +69,29 @@ function SummaryRow({
   topProductName?: string;
   topProductRevenue?: number;
 }) {
+  const { t } = useTranslation();
   return (
-    <div className="grid grid-cols-1 gap-3 border-b border-gray-100 px-4 py-4 sm:grid-cols-3">
-      <div className="rounded-lg bg-blue-50 px-4 py-3">
-        <p className="text-xs font-medium text-blue-600">Total revenue</p>
-        <p className="mt-1 text-lg font-semibold text-blue-900">
+    <dl className="grid grid-cols-2 gap-4 border-b border-[#E6EEF8] py-4 sm:grid-cols-3">
+      <div>
+        <dt className="text-[13px] text-[#5C6B80]">{t('institution.statsRevenue')}</dt>
+        <dd className="mt-1 text-[15px] font-semibold tabular-nums text-[#0D1B2A]">
           {formatPrice(totalRevenue)}
-        </p>
+        </dd>
       </div>
-      <div className="rounded-lg bg-emerald-50 px-4 py-3">
-        <p className="text-xs font-medium text-emerald-600">Total quantity</p>
-        <p className="mt-1 text-lg font-semibold text-emerald-900">{totalQuantity}</p>
+      <div>
+        <dt className="text-[13px] text-[#5C6B80]">{t('institution.statsQuantity')}</dt>
+        <dd className="mt-1 text-[15px] font-semibold tabular-nums text-[#0D1B2A]">{totalQuantity}</dd>
       </div>
-      <TopProductCard
-        topProductName={topProductName}
-        topProductRevenue={topProductRevenue}
-      />
-    </div>
-  );
-}
-
-function TopProductCard({
-  topProductName,
-  topProductRevenue,
-}: {
-  topProductName?: string;
-  topProductRevenue?: number;
-}) {
-  return (
-    <div className="rounded-lg bg-gray-50 px-4 py-3">
-      <p className="text-xs font-medium text-gray-600">Top product</p>
-      <p className="mt-1 truncate text-sm font-semibold text-gray-900">
-        {topProductName ?? '—'}
-      </p>
-      {topProductRevenue != null && (
-        <p className="text-xs text-gray-500">{formatPrice(topProductRevenue)}</p>
-      )}
-    </div>
+      <div className="col-span-2 sm:col-span-1">
+        <dt className="text-[13px] text-[#5C6B80]">{t('institution.statsTopProduct')}</dt>
+        <dd className="mt-1 truncate text-[15px] font-semibold text-[#0D1B2A]">
+          {topProductName ?? '—'}
+        </dd>
+        {topProductRevenue != null && (
+          <dd className="text-[13px] tabular-nums text-[#5C6B80]">{formatPrice(topProductRevenue)}</dd>
+        )}
+      </div>
+    </dl>
   );
 }
 
@@ -116,23 +104,24 @@ function GranularityToggle({
   hourGranularityDisabled: boolean;
   onChange: (g: Granularity) => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <div className="flex gap-1 rounded-lg bg-gray-100 p-1">
-      {GRANULARITY_OPTIONS.map((opt) => {
-        const disabled = opt.value === 'hour' && hourGranularityDisabled;
-        const active = granularity === opt.value;
+    <div className="inline-flex rounded-full bg-[#F4F8FF] p-1" role="group" aria-label={t('institution.statsGranularity')}>
+      {GRANULARITY_OPTIONS.map((value) => {
+        const disabled = value === 'hour' && hourGranularityDisabled;
+        const active = granularity === value;
         return (
           <button
-            key={opt.value}
+            key={value}
             type="button"
             disabled={disabled}
-            onClick={() => onChange(opt.value)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${active
-              ? 'bg-white text-gray-800 shadow-sm'
-              : 'text-gray-500 hover:text-gray-700'
-              } ${disabled ? 'cursor-not-allowed opacity-40' : ''}`}
+            aria-pressed={active}
+            onClick={() => onChange(value)}
+            className={`h-8 rounded-full px-3 text-[13px] font-semibold outline-none focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20 ${
+              active ? 'bg-white text-[#0D1B2A] shadow-sm' : 'text-[#5C6B80] hover:text-[#0D1B2A]'
+            } ${disabled ? 'cursor-not-allowed opacity-40' : ''}`}
           >
-            {opt.label}
+            {t(`institution.statsGranularity_${value}`)}
           </button>
         );
       })}
@@ -147,47 +136,50 @@ function StatisticsChart({
   chartData: ChartPoint[];
   expanded: boolean;
 }) {
+  const { t } = useTranslation();
+  const revenueLabel = t('institution.statsRevenue');
+  const quantityLabel = t('institution.statsQuantity');
   return (
     <ResponsiveContainer width="100%" height={expanded ? 360 : 280}>
       <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+        <CartesianGrid strokeDasharray="3 3" stroke="#E6EEF8" />
         <XAxis
           dataKey="label"
-          tick={{ fontSize: 11, fill: '#6b7280' }}
+          tick={{ fontSize: 11, fill: '#5C6B80' }}
           interval="preserveStartEnd"
         />
         <YAxis
           yAxisId="revenue"
-          tick={{ fontSize: 11, fill: '#6b7280' }}
+          tick={{ fontSize: 11, fill: '#5C6B80' }}
           tickFormatter={(v) => formatPrice(v)}
           width={90}
         />
         <YAxis
           yAxisId="quantity"
           orientation="right"
-          tick={{ fontSize: 11, fill: '#6b7280' }}
+          tick={{ fontSize: 11, fill: '#5C6B80' }}
         />
         <Tooltip
           formatter={(value, name, entry) => {
             const num = typeof value === 'number' ? value : Number(value);
             const isRevenue =
               entry?.dataKey === 'revenue' ||
-              String(name).toLowerCase() === 'revenue';
+              String(name) === revenueLabel;
             return isRevenue ? formatPrice(num) : num;
           }}
-          labelStyle={{ color: '#374151' }}
+          labelStyle={{ color: '#0D1B2A' }}
           contentStyle={{
-            borderRadius: '8px',
-            border: '1px solid #e5e7eb',
+            borderRadius: '16px',
+            border: '1px solid #D7E3F4',
             fontSize: '12px',
           }}
         />
-        <Legend wrapperStyle={{ fontSize: '12px' }} />
+        <Legend wrapperStyle={{ fontSize: '12px', color: '#3D4F6F' }} />
         <Bar
           yAxisId="revenue"
           dataKey="revenue"
-          name="Revenue"
-          fill="#3b82f6"
+          name={revenueLabel}
+          fill="#0B57D0"
           radius={[4, 4, 0, 0]}
           maxBarSize={48}
         />
@@ -195,8 +187,8 @@ function StatisticsChart({
           yAxisId="quantity"
           type="monotone"
           dataKey="quantity"
-          name="Quantity"
-          stroke="#10b981"
+          name={quantityLabel}
+          stroke="#0D1B2A"
           strokeWidth={2}
           dot={{ r: 3 }}
         />
@@ -206,6 +198,7 @@ function StatisticsChart({
 }
 
 const ProductOrderStatistics = () => {
+  const { t } = useTranslation();
   const defaultRange = useMemo(() => getDefault7DayRange(), []);
   const [expanded, setExpanded] = useState(false);
   const [startDate, setStartDate] = useState(defaultRange.start);
@@ -227,9 +220,9 @@ const ProductOrderStatistics = () => {
   const hourGranularityDisabled = draftRangeDays > HOUR_GRANULARITY_MAX_DAYS;
 
   const draftRangeError = isEndBeforeOrEqualStart(startDate, endDate)
-    ? 'End time must be after start time.'
+    ? t('institution.statsEndAfterStart')
     : exceedsMaxRangeDays(startDate, endDate, MAX_RANGE_DAYS)
-      ? `Time range must not exceed ${MAX_RANGE_DAYS} days.`
+      ? t('institution.statsMaxRange', { days: MAX_RANGE_DAYS })
       : null;
 
   const isDirty =
@@ -251,13 +244,13 @@ const ProductOrderStatistics = () => {
       queryGranularity
     );
     if (!result) {
-      setError('Failed to load product statistics.');
+      setError(t('institution.statsLoadFailed'));
       setData(null);
     } else {
       setData(result);
     }
     setIsLoading(false);
-  }, [queryRange.start, queryRange.end, queryGranularity]);
+  }, [queryRange.start, queryRange.end, queryGranularity, t]);
 
   useEffect(() => {
     fetchStatistics();
@@ -331,73 +324,82 @@ const ProductOrderStatistics = () => {
   };
 
   return (
-    <div
-      className={`rounded-xl border border-gray-200 bg-white shadow-sm transition-all ${expanded ? 'w-full' : 'w-full max-w-3xl'
-        }`}
-    >
-      <div className="flex items-start justify-between gap-3 px-4 pt-4">
+    <div className="w-full">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-gray-800">Product orders</h2>
-          <p className="text-xs text-gray-500">
-            {expanded ? 'Custom time range' : 'Last 7 days'}
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#0D1B2A]">
+            {t('institution.statsTitle')}
+          </h2>
+          <p className="mt-1 text-[13px] text-[#5C6B80]">
+            {expanded ? t('institution.statsCustomRange') : t('institution.statsLast7Days')}
           </p>
         </div>
         <button
           type="button"
           onClick={handleToggleExpanded}
-          className="shrink-0 rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
-          aria-label={expanded ? 'Collapse statistics' : 'Expand statistics'}
-          title={expanded ? 'Collapse' : 'Expand'}
+          className="shrink-0 rounded-full p-2 text-[#5C6B80] transition-colors hover:bg-[#F4F8FF] hover:text-[#0D1B2A] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20"
+          aria-expanded={expanded}
+          aria-label={expanded ? t('institution.statsCollapse') : t('institution.statsExpand')}
+          title={expanded ? t('institution.statsCollapse') : t('institution.statsExpand')}
         >
           {expanded ? (
-            <ArrowsPointingInIcon className="h-5 w-5" />
+            <ArrowsPointingInIcon className="h-5 w-5" aria-hidden="true" />
           ) : (
-            <ArrowsPointingOutIcon className="h-5 w-5" />
+            <ArrowsPointingOutIcon className="h-5 w-5" aria-hidden="true" />
           )}
         </button>
       </div>
 
+      {!expanded && data && !isLoading && !error && !isEmpty && (
+        <SummaryRow
+          totalRevenue={data.summary.total_revenue}
+          totalQuantity={data.summary.total_quantity}
+          topProductName={topProduct?.name}
+          topProductRevenue={topProduct?.total_revenue}
+        />
+      )}
+
       {expanded && (
         <form
           onSubmit={handleSubmit}
-          className="flex flex-wrap items-end gap-4 border-b border-gray-100 px-4 py-4"
+          className="mt-4 flex flex-wrap items-end gap-4 border-b border-[#E6EEF8] pb-4"
         >
-          <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
-            From
+          <label className="flex flex-col gap-1 text-[13px] font-medium text-[#3D4F6F]">
+            {t('institution.statsFrom')}
             <div className="flex gap-2">
               <input
                 type="date"
                 value={dateToInputValue(startDate)}
                 onChange={(e) => handleStartDateChange(e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-800"
+                className={fieldClass}
               />
               <input
                 type="time"
                 value={timeToInputValue(startDate)}
                 onChange={(e) => handleStartTimeChange(e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-800"
+                className={fieldClass}
               />
             </div>
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
-            To
+          <label className="flex flex-col gap-1 text-[13px] font-medium text-[#3D4F6F]">
+            {t('institution.statsTo')}
             <div className="flex gap-2">
               <input
                 type="date"
                 value={dateToInputValue(endDate)}
                 onChange={(e) => handleEndDateChange(e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-800"
+                className={fieldClass}
               />
               <input
                 type="time"
                 value={timeToInputValue(endDate)}
                 onChange={(e) => handleEndTimeChange(e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-800"
+                className={fieldClass}
               />
             </div>
           </label>
           <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-gray-600">Granularity</span>
+            <span className="text-[13px] font-medium text-[#3D4F6F]">{t('institution.statsGranularity')}</span>
             <GranularityToggle
               granularity={granularity}
               hourGranularityDisabled={hourGranularityDisabled}
@@ -407,14 +409,10 @@ const ProductOrderStatistics = () => {
           {isDirty && (
             <div className="flex flex-col gap-1">
               {draftRangeError && (
-                <p className="text-xs text-amber-600">{draftRangeError}</p>
+                <p className="text-[13px] text-[#9B2C2C]">{draftRangeError}</p>
               )}
-              <button
-                type="submit"
-                disabled={!!draftRangeError}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Apply
+              <button type="submit" disabled={!!draftRangeError} className={primaryButton}>
+                {t('institution.statsApply')}
               </button>
             </div>
           )}
@@ -430,21 +428,21 @@ const ProductOrderStatistics = () => {
         />
       )}
 
-      <div className={`px-4 pb-4 ${expanded ? 'pt-2' : 'pt-1'}`}>
+      <div className={expanded ? 'pt-2' : 'pt-3'}>
         {isLoading && (
-          <div className="flex items-center justify-center py-16">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          <div className="flex items-center justify-center py-16" aria-busy="true">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0B57D0] border-t-transparent" />
           </div>
         )}
 
         {!isLoading && error && (
-          <p className="py-12 text-center text-sm text-red-600">{error}</p>
+          <p className="rounded-2xl bg-[#FDECEC] px-4 py-3 text-sm text-[#9B2C2C]">{error}</p>
         )}
 
         {!isLoading && !error && isEmpty && (
-          <p className="py-12 text-center text-sm text-gray-500">
-            No orders in this period.
-          </p>
+          <div className="rounded-[28px] border border-dashed border-[#D7E3F4] px-6 py-16 text-center text-[15px] text-[#5C6B80]">
+            {t('institution.statsEmpty')}
+          </div>
         )}
 
         {!isLoading && !error && !isEmpty && chartData.length > 0 && (
