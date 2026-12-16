@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { groupNotesByRoom, noteForCurrentRoom, noteIdForSave, noteRoomId, otherNotesForTab, resolveRoomName, visitCurrentRoomName } from './noteRoomLabel';
+import type { PatientVisitDetail } from '@models/patient';
+import { groupNotesByRoom, noteForCurrentRoom, noteIdForSave, noteRoomId, otherNotesForTab, resolveRoomName, sortNotesNewestFirst, visitCurrentRoomName } from './noteRoomLabel';
 
 describe('noteRoomId', () => {
   it('uses the room stored on the note', () => {
@@ -32,12 +33,28 @@ describe('resolveRoomName', () => {
 
 describe('noteIdForSave', () => {
   it('sends no id when the editor has no loaded note id', () => {
-    const draft = { journey_point_id: 'finished', service_point_id: 1, notes: {} };
+    const draft: PatientVisitDetail = {
+      journey_point_id: 'finished',
+      service_point_id: 1,
+      id_trx_patient_visit: 1,
+      notes: {},
+    };
     expect(noteIdForSave(draft)).toBeUndefined();
   });
 
   it('keeps the note own id on update', () => {
     expect(noteIdForSave({ id: 42 })).toBe(42);
+  });
+});
+
+describe('sortNotesNewestFirst', () => {
+  it('sorts by create_time desc with id as tiebreak', () => {
+    const notes = [
+      { id: 1, create_time: '2024-01-01T08:00:00Z' },
+      { id: 5, create_time: '2024-01-01T08:00:00Z' },
+      { id: 3, create_time: '2024-02-01T09:00:00Z' },
+    ];
+    expect(sortNotesNewestFirst(notes).map((n) => n.id)).toEqual([3, 5, 1]);
   });
 });
 

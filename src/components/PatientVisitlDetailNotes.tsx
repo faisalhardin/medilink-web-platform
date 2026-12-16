@@ -7,9 +7,9 @@ import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
 import { showErrorToast, showInfoToast } from '@utils/toast';
 import { formatDateTimeHHmm } from '@utils/common';
-import { noteHasContent } from '@utils/noteContent';
+import { noteHasContent, normalizeNotesPayload } from '@utils/noteContent';
 import { parseNoteExistsError } from '@utils/apiErrors';
-import { groupNotesByRoom, noteAfterExistsConflict, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName } from '@utils/noteRoomLabel';
+import { groupNotesByRoom, mergeDraftIntoNoteNotes, noteAfterExistsConflict, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName, sortNotesNewestFirst } from '@utils/noteRoomLabel';
 
 interface patientVisitProps {
     patientVisit: PatientVisit,
@@ -144,6 +144,8 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const [writingNote, setWritingNote] = useState(false);
     const [editorNote, setEditorNote] = useState<VisitDetail | undefined>(undefined);
     const [editorEpoch, setEditorEpoch] = useState(0);
+    /** Memory-only draft kept after 409 note_exists — never localStorage/sessionStorage. */
+    const [conflictDraft, setConflictDraft] = useState<Record<string, unknown> | null>(null);
     activeTabIdRef.current = activeTab.id;
     const activeEditorNote = editorNote ?? visitDetail;
 
@@ -159,6 +161,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         newNoteRef.current = null;
         updatedNoteRef.current = null;
         setEditorNote(undefined);
+        setConflictDraft(null);
         setDirty(false);
         setSelectedRoom(null);
         setWritingNote(false);
@@ -181,24 +184,48 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             return;
         }
         setWritingNote(true);
+        const normalized = normalizeNotesPayload(notes);
         const base = editorNote ?? visitDetail;
         if (base) {
             updatedNoteRef.current = {
                 ...base,
-                notes: notes
+                notes: normalized
             };
         } else if (!newNoteRef.current) {
             newNoteRef.current = {
-                notes: notes,
+                notes: normalized,
                 journey_point_id: activeTab.id as string,
                 id_trx_patient_visit: patientVisit.id,
                 service_point_id: patientVisit.service_point_id,
             };
         } else {
-            newNoteRef.current.notes = notes;
+            newNoteRef.current.notes = normalized;
         }
         setDirty(true);
     };
+
+    const copyConflictDraftIntoNote = useCallback(() => {
+        if (!conflictDraft || !activeEditorNote) return;
+        const merged = {
+            ...activeEditorNote,
+            notes: mergeDraftIntoNoteNotes(activeEditorNote.notes, conflictDraft),
+        };
+        updatedNoteRef.current = merged;
+        setEditorNote(merged);
+        setConflictDraft(null);
+        setEditorEpoch((n) => n + 1);
+        setWritingNote(true);
+        setDirty(true);
+    }, [activeEditorNote, conflictDraft, setDirty]);
+
+    const dismissConflictDraft = useCallback(() => {
+        if (!conflictDraft) return;
+        const loadedNotes = activeEditorNote?.notes;
+        const currentNotes = updatedNoteRef.current?.notes ?? loadedNotes;
+        const edited = JSON.stringify(currentNotes ?? null) !== JSON.stringify(loadedNotes ?? null);
+        setConflictDraft(null);
+        setDirty(edited);
+    }, [activeEditorNote, conflictDraft, setDirty]);
 
     const saveNote = useCallback(async (): Promise<boolean> => {
         if (!canSaveVisitNote(activeTab.readOnly)) return false;
@@ -208,12 +235,17 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             return false;
         }
         // BE-7: a save without an id must not take over another note.
-        const payload = { ...noteToSave, id: noteIdForSave(noteToSave) };
+        const payload = {
+            ...noteToSave,
+            id: noteIdForSave(noteToSave),
+            notes: normalizeNotesPayload(noteToSave.notes),
+        };
 
         try {
             await upsertVisitDetailFunc(payload);
             updatedNoteRef.current = null;
             setEditorNote(undefined);
+            setConflictDraft(null);
             setDirty(false);
             return true;
         } catch (error) {
@@ -221,14 +253,18 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             if (conflict && reloadNoteById) {
                 const existing = await reloadNoteById(conflict.noteId);
                 if (existing?.id) {
-                    // Keep draft via noteAfterExistsConflict; do not auto-retry with note_id.
-                    const { editorNote: loaded } = noteAfterExistsConflict(existing, noteToSave.notes);
+                    const { editorNote: loaded, keptDraft } = noteAfterExistsConflict(existing, noteToSave.notes);
                     updatedNoteRef.current = loaded;
                     newNoteRef.current = null;
                     setEditorNote(loaded);
+                    setConflictDraft(
+                        keptDraft && typeof keptDraft === 'object'
+                            ? keptDraft as Record<string, unknown>
+                            : { blocks: [] },
+                    );
                     setEditorEpoch((n) => n + 1);
                     setWritingNote(true);
-                    setDirty(false);
+                    setDirty(true);
                     showInfoToast(t('patient.noteExistsReload'));
                     return false;
                 }
@@ -250,7 +286,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const isCurrentStep = String(activeTab.id) === String(patientVisit.journey_point_id);
     const listedNotes = isCurrentStep
         ? otherNotesForTab(tabNotes, activeEditorNote)
-        : tabNotes.slice().sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+        : sortNotesNewestFirst(tabNotes);
     const currentRoomKey = noteRoomKey(noteRoomId(activeEditorNote?.service_point_id, patientVisit.service_point_id, !activeEditorNote));
 
     const roomTabLabel = (storedRoomId: number | undefined, useCurrentWhenMissing: boolean) => {
@@ -347,7 +383,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     }
     // Earlier notes tab: flat list (PM #91). Room tabs only on the current step.
     const earlierFlat = isReadOnlyTab && earlierNotes
-        ? earlierNotes.slice().sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+        ? sortNotesNewestFirst(earlierNotes)
         : [];
     const activeRoom = roomTabs.some((tab) => tab.id === selectedRoom) ? selectedRoom as number : roomTabs[0]?.id;
     const showRoom = (roomId: number) => roomTabs.length < 2 || activeRoom === roomId;
@@ -365,7 +401,45 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
                 {showCurrentEditor ? (
                     <div className={showRoom(currentRoomKey) ? 'space-y-4' : 'hidden'}>
-                        {showCurrentArrival ? (
+                        {conflictDraft ? (
+                            <NoteCard
+                                header={(
+                                    <>
+                                        <p className="text-[13px] font-semibold text-[#0D1B2A]">{t('patient.noteConflictDraft')}</p>
+                                        <div className="flex flex-wrap gap-2">
+                                            <button
+                                                type="button"
+                                                data-testid="note-conflict-copy"
+                                                className="text-[13px] font-semibold text-[#0B57D0] underline decoration-[#0B57D0]/40 underline-offset-2 hover:text-[#0847B0]"
+                                                onClick={copyConflictDraftIntoNote}
+                                            >
+                                                {t('patient.noteCopyIntoNote')}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                data-testid="note-conflict-dismiss"
+                                                className="text-[13px] font-semibold text-[#5C6B80] underline decoration-[#5C6B80]/40 underline-offset-2 hover:text-[#0D1B2A]"
+                                                onClick={dismissConflictDraft}
+                                            >
+                                                {t('patient.noteDismissDraft')}
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
+                            >
+                                <EditorComponent key={`${editorId}-conflict-draft`}
+                                    id={`${editorId}-conflict-draft`}
+                                    readOnly={true}
+                                    data={conflictDraft}
+                                    placeHolder=""
+                                    className="min-h-0"
+                                    onChange={() => {}}
+                                    patientUuid={patientVisit.patient.uuid}
+                                    visitId={patientVisit.id}
+                                    journeyPointId={activeTab.id as string} />
+                            </NoteCard>
+                        ) : null}
+                        {showCurrentArrival && !conflictDraft ? (
                             <ArrivalRow
                                 time={activeEditorNote?.create_time ? formatDateTimeHHmm(activeEditorNote.create_time) : undefined}
                                 room={arrivalRoomName(activeEditorNote?.service_point_id, !activeEditorNote)}

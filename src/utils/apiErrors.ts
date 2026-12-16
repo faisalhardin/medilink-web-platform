@@ -11,6 +11,7 @@ interface AxiosErrorLike {
   config?: {
     url?: string;
     baseURL?: string;
+    method?: string;
     skipErrorReport?: boolean;
   };
   response?: {
@@ -184,6 +185,8 @@ export function parseNoteExistsError(error: unknown): { noteId: number } | null 
 function isVisitDetailPostUrl(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const cfg = (error as AxiosErrorLike).config;
+  const method = (cfg?.method ?? '').toLowerCase();
+  if (method && method !== 'post') return false;
   const raw = `${cfg?.baseURL ?? ''}${cfg?.url ?? ''}`;
   const path = raw.replace(/^https?:\/\/[^/]+/i, '');
   return /\/v1\/visit-detail\/?$/.test(path) || /\/v1\/visit-detail\/?\?/.test(path);

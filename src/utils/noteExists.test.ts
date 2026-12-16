@@ -37,6 +37,12 @@ describe('shouldSkipNoteExistsErrorReport', () => {
   it('skips the global toast for visit-detail note_exists', () => {
     expect(shouldSkipNoteExistsErrorReport(noteExistsErr(11))).toBe(true);
   });
+
+  it('does not skip when the method is not POST', () => {
+    const err = noteExistsErr(11);
+    err.config.method = 'get';
+    expect(shouldSkipNoteExistsErrorReport(err)).toBe(false);
+  });
 });
 
 describe('noteAfterExistsConflict', () => {

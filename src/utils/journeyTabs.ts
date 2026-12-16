@@ -1,5 +1,6 @@
 import { GetPatientVisitDetailedResponse, PatientVisitDetail } from '@models/patient';
 import { JourneyPoint, Id } from '@models/journey';
+import { sortNotesNewestFirst } from './noteRoomLabel';
 
 export type TabType = 'journey' | 'anamnesa' | 'diagnosis' | 'procedure';
 
@@ -124,26 +125,9 @@ export function filterNotesForTab(
   return visitDetails.filter((p) => p.journey_point_id === tabId);
 }
 
-/** Notes shown on the Earlier notes tab: every empty-id touchpoint, newest first.
- * Notes with create_time come first (sorted by time descending),
- * notes without create_time come last (sorted by id descending).
- */
+/** Notes shown on the Earlier notes tab: every empty-id touchpoint, newest first. */
 export function earlierNotesForRender(visitDetails: PatientVisitDetail[]): PatientVisitDetail[] {
-  return filterNotesForTab(visitDetails, EARLIER_NOTES_TAB_ID).slice().sort((a, b) => {
-    const ta = a.create_time ? Date.parse(a.create_time) : NaN;
-    const tb = b.create_time ? Date.parse(b.create_time) : NaN;
-    const aHas = Number.isFinite(ta);
-    const bHas = Number.isFinite(tb);
-    
-    if (aHas && bHas) {
-      if (ta !== tb) return tb - ta;
-      return (b.id ?? 0) - (a.id ?? 0);
-    }
-    if (aHas && !bHas) return -1;
-    if (!aHas && bHas) return 1;
-    
-    return (b.id ?? 0) - (a.id ?? 0);
-  });
+  return sortNotesNewestFirst(filterNotesForTab(visitDetails, EARLIER_NOTES_TAB_ID));
 }
 
 export function canSaveVisitNote(readOnly?: boolean): boolean {
