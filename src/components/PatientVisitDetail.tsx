@@ -335,6 +335,14 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         }
     }
 
+    const reloadNoteById = useCallback(async (noteId: number): Promise<PatientVisitDetail | undefined> => {
+        const detailedVisit = await GetPatientVisitDetailedByID(patientVisitId);
+        if (!detailedVisit) return undefined;
+        setVisitDetails(detailedVisit.patient_journeypoints);
+        setPatientVisit(detailedVisit);
+        return detailedVisit.patient_journeypoints.find((note) => note.id === noteId);
+    }, [patientVisitId]);
+
     async function updateProductOrder(visit: UpdatePatientVisitRequest) {
         try {
             // First add to the backend and get the response
@@ -606,6 +614,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                                 patientVisit={patientVisit}
                                 journeyPoints={boardJourneyPoints}
                                 upsertVisitDetailFunc={upsertVisitDetail}
+                                reloadNoteById={reloadNoteById}
                                 updateVisitFunc={updateProductOrder}
                                 onDirtyChange={handleNotesDirtyChange}
                                 roomNames={roomNames}

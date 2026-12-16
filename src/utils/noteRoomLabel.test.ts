@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupNotesByRoom, noteForCurrentRoom, noteForSameStepRoom, noteIdForSave, noteRoomId, otherNotesForTab, resolveRoomName, visitCurrentRoomName } from './noteRoomLabel';
+import { groupNotesByRoom, noteForCurrentRoom, noteIdForSave, noteRoomId, otherNotesForTab, resolveRoomName, visitCurrentRoomName } from './noteRoomLabel';
 
 describe('noteRoomId', () => {
   it('uses the room stored on the note', () => {
@@ -30,25 +30,9 @@ describe('resolveRoomName', () => {
   });
 });
 
-describe('noteForSameStepRoom', () => {
-  it('reuses the latest note for the same journey point and service point', () => {
-    const notes = [
-      { id: 64, journey_point_id: 'finished', service_point_id: 1 },
-      { id: 66, journey_point_id: 'finished', service_point_id: 1 },
-      { id: 65, journey_point_id: 'finished', service_point_id: 14 },
-      { id: 63, journey_point_id: 'registration', service_point_id: 1 },
-    ];
-    expect(noteForSameStepRoom(notes, 'finished', 1)?.id).toBe(66);
-    expect(noteForSameStepRoom(notes, 'finished', 14)?.id).toBe(65);
-    expect(noteForSameStepRoom(notes, 'tester', 1)).toBeUndefined();
-  });
-});
-
 describe('noteIdForSave', () => {
-  it('sends no id when the editor has no loaded note, even if a sibling exists', () => {
-    const sibling = { id: 66, journey_point_id: 'finished', service_point_id: 1 };
+  it('sends no id when the editor has no loaded note id', () => {
     const draft = { journey_point_id: 'finished', service_point_id: 1, notes: {} };
-    expect(noteForSameStepRoom([sibling], 'finished', 1)?.id).toBe(66);
     expect(noteIdForSave(draft)).toBeUndefined();
   });
 

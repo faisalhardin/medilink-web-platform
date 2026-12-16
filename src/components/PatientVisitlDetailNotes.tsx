@@ -5,10 +5,11 @@ import { PatientVisit, PatientVisitDetail, UpdatePatientVisitRequest, PatientVis
 import { canSaveVisitNote, JourneyTab } from '@utils/journeyTabs';
 import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
-import { showErrorToast } from '@utils/toast';
+import { showErrorToast, showInfoToast } from '@utils/toast';
 import { formatDateTimeHHmm } from '@utils/common';
 import { noteHasContent } from '@utils/noteContent';
-import { groupNotesByRoom, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName } from '@utils/noteRoomLabel';
+import { parseNoteExistsError } from '@utils/apiErrors';
+import { groupNotesByRoom, noteAfterExistsConflict, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName } from '@utils/noteRoomLabel';
 
 interface patientVisitProps {
     patientVisit: PatientVisit,
@@ -18,6 +19,8 @@ interface patientVisitProps {
     activeTab: JourneyTab,
     journeyPoints: JourneyPoint[],
     upsertVisitDetailFunc: (param: PatientVisitDetail) => Promise<PatientVisitDetail>;
+    /** Reload visit notes and return the note for note_id after a 409 note_exists. */
+    reloadNoteById?: (noteId: number) => Promise<VisitDetail | undefined>;
     updateVisitFunc: (params: UpdatePatientVisitRequest) => void;
     onDirtyChange?: (dirty: boolean) => void;
     roomNames?: Record<number, string>;
@@ -130,7 +133,7 @@ function RoomTabs({
 }
 
 export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisitProps>(function PatientVisitlDetailNotes(
-    { patientVisit, visitDetail, tabNotes = [], earlierNotes, activeTab, journeyPoints, upsertVisitDetailFunc, onDirtyChange, roomNames = {}, roomsReady = false, currentRoomName = '' },
+    { patientVisit, visitDetail, tabNotes = [], earlierNotes, activeTab, journeyPoints, upsertVisitDetailFunc, reloadNoteById, onDirtyChange, roomNames = {}, roomsReady = false, currentRoomName = '' },
     ref,
 ) {
     const isChangedRef = useRef(false);
@@ -139,7 +142,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const updatedNoteRef = useRef<VisitDetail | null>(null);
     const [selectedRoom, setSelectedRoom] = useState<number | null>(null);
     const [writingNote, setWritingNote] = useState(false);
+    const [editorNote, setEditorNote] = useState<VisitDetail | undefined>(undefined);
+    const [editorEpoch, setEditorEpoch] = useState(0);
     activeTabIdRef.current = activeTab.id;
+    const activeEditorNote = editorNote ?? visitDetail;
 
     const setDirty = useCallback((dirty: boolean) => {
         if (isChangedRef.current === dirty) {
@@ -152,10 +158,17 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     useEffect(() => {
         newNoteRef.current = null;
         updatedNoteRef.current = null;
+        setEditorNote(undefined);
         setDirty(false);
         setSelectedRoom(null);
         setWritingNote(false);
     }, [activeTab.id, setDirty]);
+
+    useEffect(() => {
+        if (editorNote && visitDetail?.id === editorNote.id) {
+            setEditorNote(undefined);
+        }
+    }, [visitDetail, editorNote]);
 
     useEffect(() => {
         return () => {
@@ -168,9 +181,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             return;
         }
         setWritingNote(true);
-        if (visitDetail) {
+        const base = editorNote ?? visitDetail;
+        if (base) {
             updatedNoteRef.current = {
-                ...visitDetail,
+                ...base,
                 notes: notes
             };
         } else if (!newNoteRef.current) {
@@ -188,7 +202,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
     const saveNote = useCallback(async (): Promise<boolean> => {
         if (!canSaveVisitNote(activeTab.readOnly)) return false;
-        const noteToSave = updatedNoteRef.current || visitDetail || newNoteRef.current;
+        const noteToSave = updatedNoteRef.current || activeEditorNote || newNoteRef.current;
 
         if (!noteToSave) {
             return false;
@@ -199,28 +213,45 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         try {
             await upsertVisitDetailFunc(payload);
             updatedNoteRef.current = null;
+            setEditorNote(undefined);
             setDirty(false);
             return true;
-        } catch {
+        } catch (error) {
+            const conflict = parseNoteExistsError(error);
+            if (conflict && reloadNoteById) {
+                const existing = await reloadNoteById(conflict.noteId);
+                if (existing?.id) {
+                    // Keep draft via noteAfterExistsConflict; do not auto-retry with note_id.
+                    const { editorNote: loaded } = noteAfterExistsConflict(existing, noteToSave.notes);
+                    updatedNoteRef.current = loaded;
+                    newNoteRef.current = null;
+                    setEditorNote(loaded);
+                    setEditorEpoch((n) => n + 1);
+                    setWritingNote(true);
+                    setDirty(false);
+                    showInfoToast(t('patient.noteExistsReload'));
+                    return false;
+                }
+            }
             showErrorToast(t('patient.saveNotesFailed'));
             return false;
         }
-    }, [activeTab.readOnly, setDirty, upsertVisitDetailFunc, visitDetail]);
+    }, [activeEditorNote, activeTab.readOnly, reloadNoteById, setDirty, upsertVisitDetailFunc]);
 
     useImperativeHandle(ref, () => ({
         save: saveNote,
         isDirty: () => isChangedRef.current,
     }), [saveNote]);
 
-    const editorId = `editor-${activeTab.id}-${visitDetail?.id ?? 'new'}`;
+    const editorId = `editor-${activeTab.id}-${activeEditorNote?.id ?? 'new'}-${editorEpoch}`;
     const isReadOnlyTab = activeTab.readOnly === true;
     const canEditNotes = !isReadOnlyTab && journeyPoints.some(jp => jp.id === activeTab.id && jp.is_owned);
     const noAccess = !isReadOnlyTab && journeyPoints.some(jp => jp.id === activeTab.id && !jp.is_owned);
     const isCurrentStep = String(activeTab.id) === String(patientVisit.journey_point_id);
     const listedNotes = isCurrentStep
-        ? otherNotesForTab(tabNotes, visitDetail)
+        ? otherNotesForTab(tabNotes, activeEditorNote)
         : tabNotes.slice().sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
-    const currentRoomKey = noteRoomKey(noteRoomId(visitDetail?.service_point_id, patientVisit.service_point_id, !visitDetail));
+    const currentRoomKey = noteRoomKey(noteRoomId(activeEditorNote?.service_point_id, patientVisit.service_point_id, !activeEditorNote));
 
     const roomTabLabel = (storedRoomId: number | undefined, useCurrentWhenMissing: boolean) => {
         const id = noteRoomId(storedRoomId, patientVisit.service_point_id, useCurrentWhenMissing);
@@ -303,7 +334,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     if (showCurrentEditor) {
         roomTabs.push({
             id: currentRoomKey,
-            label: roomTabLabel(visitDetail?.service_point_id, !visitDetail),
+            label: roomTabLabel(activeEditorNote?.service_point_id, !activeEditorNote),
         });
     }
     if (canEditNotes) {
@@ -323,7 +354,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const visibleListedNotes = listedNotes.filter((note) => showRoom(noteRoomKey(note.service_point_id)));
     const visibleListedGroups = groupNotesByRoom(visibleListedNotes);
     const olderCurrentRoomNotes = listedNotes.filter((note) => noteRoomKey(note.service_point_id) === currentRoomKey);
-    const showCurrentArrival = showCurrentEditor && !writingNote && !noteHasContent(visitDetail?.notes);
+    const showCurrentArrival = showCurrentEditor && !writingNote && !noteHasContent(activeEditorNote?.notes);
 
     return (
         <div className='w-full max-w-4xl mx-auto'>
@@ -336,8 +367,8 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                     <div className={showRoom(currentRoomKey) ? 'space-y-4' : 'hidden'}>
                         {showCurrentArrival ? (
                             <ArrivalRow
-                                time={visitDetail?.create_time ? formatDateTimeHHmm(visitDetail.create_time) : undefined}
-                                room={arrivalRoomName(visitDetail?.service_point_id, !visitDetail)}
+                                time={activeEditorNote?.create_time ? formatDateTimeHHmm(activeEditorNote.create_time) : undefined}
+                                room={arrivalRoomName(activeEditorNote?.service_point_id, !activeEditorNote)}
                                 onAddNote={() => setWritingNote(true)}
                             />
                         ) : (
@@ -345,9 +376,9 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                 current
                                 header={(
                                     <>
-                                        {roomLabel(visitDetail?.service_point_id, !visitDetail)}
-                                        {visitDetail?.create_time ? (
-                                            <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(visitDetail.create_time)}</p>
+                                        {roomLabel(activeEditorNote?.service_point_id, !activeEditorNote)}
+                                        {activeEditorNote?.create_time ? (
+                                            <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(activeEditorNote.create_time)}</p>
                                         ) : null}
                                     </>
                                 )}
@@ -355,7 +386,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                 <EditorComponent key={editorId}
                                     id={editorId}
                                     readOnly={false}
-                                    data={visitDetail?.notes}
+                                    data={activeEditorNote?.notes}
                                     placeHolder="Write your notes here..."
                                     className="min-h-[220px]"
                                     onChange={handleNoteChange}

@@ -6,6 +6,7 @@ import {
     isCallerHandledError,
     shouldSkipServicePointErrorReport,
     shouldSkipVisitRoomMoveErrorReport,
+    shouldSkipNoteExistsErrorReport,
 } from './apiErrors';
 
 declare module 'axios' {
@@ -68,6 +69,7 @@ authedClient.interceptors.response.use(
             if (
                 !shouldSkipServicePointErrorReport(error) &&
                 !shouldSkipVisitRoomMoveErrorReport(error) &&
+                !shouldSkipNoteExistsErrorReport(error) &&
                 !isCallerHandledError(error)
             ) {
                 showApiErrorReport(error);

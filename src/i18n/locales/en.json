@@ -120,6 +120,7 @@
     "discard": "Discard",
     "saveAndContinue": "Save and continue",
     "saveNotesFailed": "Failed to save notes. Please try again.",
+    "noteExistsReload": "This note already has content. It was reloaded — re-apply your edit, then save.",
     "noteTakenInRoom": "Taken in {{name}}",
     "noteRoomUnknown": "No room recorded",
     "noteRoomFallback": "Room {{id}}",

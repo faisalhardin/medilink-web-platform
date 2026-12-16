@@ -119,6 +119,7 @@
     "discard": "Buang",
     "saveAndContinue": "Simpan dan lanjutkan",
     "saveNotesFailed": "Gagal menyimpan catatan. Silakan coba lagi.",
+    "noteExistsReload": "Catatan ini sudah berisi. Catatan dimuat ulang — tulis ulang perubahan Anda, lalu simpan.",
     "noteTakenInRoom": "Diambil di {{name}}",
     "noteRoomUnknown": "Ruangan tidak tercatat",
     "noteRoomFallback": "Ruangan {{id}}",

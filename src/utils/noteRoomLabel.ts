@@ -22,20 +22,19 @@ export function sameServicePoint(a?: number, b?: number): boolean {
   return (a || 0) === (b || 0);
 }
 
-/** Latest note for this journey point and service point. */
-export function noteForSameStepRoom<T extends { id?: number; journey_point_id?: string; service_point_id?: number }>(
-  notes: T[],
-  journeyPointId: string | number,
-  roomId?: number,
-): T | undefined {
-  return notes
-    .filter((note) => String(note.journey_point_id) === String(journeyPointId) && (note.service_point_id || 0) === (roomId || 0))
-    .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
+/** Upsert id: only the note's own id. Never borrow a sibling (BE-7). */
+export function noteIdForSave(note: object | null | undefined): number | undefined {
+  if (!note) return undefined;
+  const id = (note as { id?: unknown }).id;
+  return typeof id === 'number' ? id : undefined;
 }
 
-/** Upsert id: only the note's own id. Never borrow a sibling (BE-7). */
-export function noteIdForSave(note: { id?: number }): number | undefined {
-  return typeof note.id === 'number' ? note.id : undefined;
+/** After 409 note_exists: keep the draft, load the existing note for the next save with id. */
+export function noteAfterExistsConflict<T extends { id?: number; notes?: unknown }>(
+  existing: T,
+  draftNotes: unknown,
+): { editorNote: T; keptDraft: unknown } {
+  return { editorNote: { ...existing }, keptDraft: draftNotes };
 }
 
 /** Latest note on this step that belongs to the visit's current room. */
