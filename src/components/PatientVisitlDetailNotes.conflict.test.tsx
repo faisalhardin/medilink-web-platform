@@ -22,13 +22,29 @@ vi.mock('./EditorComponent', () => ({
   }) => (
     <div data-testid={id} data-readonly={String(!!readOnly)} data-notes={JSON.stringify(data ?? null)}>
       {!readOnly && onChange ? (
-        <button
-          type="button"
-          data-testid="seed-draft"
-          onClick={() => onChange({ blocks: [{ type: 'paragraph', data: { text: 'My draft' } }] })}
-        >
-          seed
-        </button>
+        <>
+          <button
+            type="button"
+            data-testid="seed-draft"
+            onClick={() => onChange({ blocks: [{ type: 'paragraph', data: { text: 'My draft' } }] })}
+          >
+            seed
+          </button>
+          <button
+            type="button"
+            data-testid="seed-empty"
+            onClick={() => onChange({ blocks: [] })}
+          >
+            empty
+          </button>
+          <button
+            type="button"
+            data-testid="seed-after"
+            onClick={() => onChange({ blocks: [{ type: 'paragraph', data: { text: 'After edit' } }] })}
+          >
+            after
+          </button>
+        </>
       ) : null}
     </div>
   ),
@@ -142,5 +158,122 @@ describe('PatientVisitlDetailNotes 409 conflict draft', () => {
 
     expect(handle.current?.isDirty()).toBe(true);
     expect(onDirtyChange).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps post-409 editor edits when the draft is copied into the note', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const upsert = vi.fn().mockRejectedValue(noteExistsErr(11));
+    const reload = vi.fn().mockResolvedValue(existingNote);
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          reloadNoteById={reload}
+          updateVisitFunc={vi.fn()}
+          roomsReady
+        />,
+      );
+    });
+
+    await act(async () => {
+      container.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="seed-draft"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await handle.current?.save();
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="seed-after"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="note-conflict-copy"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    const mainEditor = [...container.querySelectorAll('[data-testid^="editor-treatment-11"]')]
+      .find((el) => !el.getAttribute('data-testid')?.endsWith('-conflict-draft'));
+    const notes = mainEditor?.getAttribute('data-notes') ?? '';
+    expect(notes).toContain('After edit');
+    expect(notes).toContain('My draft');
+    expect(container.querySelector('[data-testid="note-conflict-copy"]')).toBeNull();
+  });
+
+  it('does not upsert a legacy note opened and saved without edits', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const upsert = vi.fn().mockResolvedValue(undefined);
+    const legacy: PatientVisitDetail = {
+      ...existingNote,
+      notes: { text: 'Nyeri gigi' },
+    };
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          visitDetail={legacy}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          updateVisitFunc={vi.fn()}
+          roomsReady
+        />,
+      );
+    });
+
+    expect(handle.current?.isDirty()).toBe(false);
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await handle.current?.save();
+    });
+    expect(saved).toBe(false);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid^="editor-treatment-11"]')?.getAttribute('data-notes')).toContain('Nyeri gigi');
+  });
+
+  it('hides an empty 409 draft and clears dirty', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const upsert = vi.fn().mockRejectedValue(noteExistsErr(11));
+    const reload = vi.fn().mockResolvedValue(existingNote);
+    const onDirtyChange = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          reloadNoteById={reload}
+          updateVisitFunc={vi.fn()}
+          onDirtyChange={onDirtyChange}
+          roomsReady
+        />,
+      );
+    });
+
+    await act(async () => {
+      container.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="seed-empty"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await handle.current?.save();
+    });
+
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="note-conflict-copy"]')).toBeNull();
+    expect(container.querySelector('[data-testid$="-conflict-draft"]')).toBeNull();
+    expect(handle.current?.isDirty()).toBe(false);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(container.querySelector('[data-testid^="editor-treatment-11"]')?.getAttribute('data-notes')).toContain('Server kept');
   });
 });

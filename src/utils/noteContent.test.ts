@@ -33,4 +33,13 @@ describe('normalizeNotesPayload', () => {
     expect(normalizeNotesPayload(notes)).toEqual(notes);
     expect(notesAreWhitespaceOnly(notes)).toBe(false);
   });
+
+  it('passes legacy and non-array shapes through unchanged', () => {
+    const legacy = { text: 'Nyeri gigi' };
+    const nonArrayBlocks = { blocks: 'x' };
+    expect(normalizeNotesPayload(legacy)).toEqual(legacy);
+    expect(normalizeNotesPayload(nonArrayBlocks)).toEqual(nonArrayBlocks);
+    expect(normalizeNotesPayload(null)).toEqual({ blocks: [] });
+    expect(normalizeNotesPayload({ blocks: null })).toEqual({ blocks: [] });
+  });
 });
