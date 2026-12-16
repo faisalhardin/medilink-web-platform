@@ -124,6 +124,7 @@
     "noteConflictDraft": "Your unsaved draft",
     "noteCopyIntoNote": "Copy into note",
     "noteDismissDraft": "Dismiss",
+    "noteUnsupportedFormat": "This note uses an unsupported format and cannot be edited here.",
     "noteTakenInRoom": "Taken in {{name}}",
     "noteRoomUnknown": "No room recorded",
     "noteRoomFallback": "Room {{id}}",

@@ -39,3 +39,46 @@ export function normalizeNotesPayload(notes: unknown): Record<string, unknown> {
   }
   return notes as Record<string, unknown>;
 }
+
+/** Escape plain legacy note text for an Editor.js paragraph (nothing trimmed). */
+export function escapeNoteHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/\n/g, '<br>');
+}
+
+export type NotesForEditor =
+  | { mode: 'editor'; data: Record<string, unknown> }
+  | { mode: 'unsupported'; preview: string };
+
+/**
+ * Shape notes for Editor.js. Legacy `{text}` becomes one escaped paragraph.
+ * Unknown shapes are unsupported so they never open as an empty editable editor.
+ */
+export function notesForEditor(notes: unknown): NotesForEditor {
+  if (notes == null || typeof notes !== 'object') {
+    return { mode: 'editor', data: { blocks: [] } };
+  }
+  const obj = notes as Record<string, unknown>;
+  if (Object.keys(obj).length === 0) {
+    return { mode: 'editor', data: { blocks: [] } };
+  }
+  if (Array.isArray(obj.blocks)) {
+    return { mode: 'editor', data: obj };
+  }
+  if ('blocks' in obj && obj.blocks == null) {
+    return { mode: 'editor', data: { blocks: [] } };
+  }
+  if (typeof obj.text === 'string' && !('blocks' in obj)) {
+    return {
+      mode: 'editor',
+      data: {
+        blocks: [{ type: 'paragraph', data: { text: escapeNoteHtml(obj.text) } }],
+      },
+    };
+  }
+  return { mode: 'unsupported', preview: JSON.stringify(obj, null, 2) };
+}

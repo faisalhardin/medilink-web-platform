@@ -9,6 +9,7 @@ import type { PatientVisit, PatientVisitDetail } from '@models/patient';
 import { PatientVisitlDetailNotes, type VisitNotesHandle } from './PatientVisitlDetailNotes';
 
 vi.mock('./EditorComponent', () => ({
+  // Real Editor.js only reads data.blocks — keep the mock honest so legacy wipe is caught.
   EditorComponent: ({
     id,
     data,
@@ -16,38 +17,63 @@ vi.mock('./EditorComponent', () => ({
     onChange,
   }: {
     id: string;
-    data?: unknown;
+    data?: { blocks?: unknown };
     readOnly?: boolean;
     onChange?: (data: unknown) => void;
-  }) => (
-    <div data-testid={id} data-readonly={String(!!readOnly)} data-notes={JSON.stringify(data ?? null)}>
-      {!readOnly && onChange ? (
-        <>
-          <button
-            type="button"
-            data-testid="seed-draft"
-            onClick={() => onChange({ blocks: [{ type: 'paragraph', data: { text: 'My draft' } }] })}
-          >
-            seed
-          </button>
-          <button
-            type="button"
-            data-testid="seed-empty"
-            onClick={() => onChange({ blocks: [] })}
-          >
-            empty
-          </button>
-          <button
-            type="button"
-            data-testid="seed-after"
-            onClick={() => onChange({ blocks: [{ type: 'paragraph', data: { text: 'After edit' } }] })}
-          >
-            after
-          </button>
-        </>
-      ) : null}
-    </div>
-  ),
+  }) => {
+    const blocks = Array.isArray(data?.blocks) ? data.blocks : undefined;
+    const visible = Array.isArray(blocks)
+      ? blocks.map((block: { data?: { text?: string } }) => String(block?.data?.text ?? '')).join('\n')
+      : '';
+    return (
+      <div
+        data-testid={id}
+        data-readonly={String(!!readOnly)}
+        data-notes={JSON.stringify(blocks ?? null)}
+        data-visible={visible}
+      >
+        {!readOnly && onChange ? (
+          <>
+            <button
+              type="button"
+              data-testid="seed-draft"
+              onClick={() => onChange({ blocks: [{ type: 'paragraph', data: { text: 'My draft' } }] })}
+            >
+              seed
+            </button>
+            <button
+              type="button"
+              data-testid="seed-empty"
+              onClick={() => onChange({ blocks: [] })}
+            >
+              empty
+            </button>
+            <button
+              type="button"
+              data-testid="seed-after"
+              onClick={() => onChange({ blocks: [{ type: 'paragraph', data: { text: 'After edit' } }] })}
+            >
+              after
+            </button>
+            <button
+              type="button"
+              data-testid="seed-append"
+              onClick={() =>
+                onChange({
+                  blocks: [
+                    ...(Array.isArray(blocks) ? blocks : []),
+                    { type: 'paragraph', data: { text: 'new line' } },
+                  ],
+                })
+              }
+            >
+              append
+            </button>
+          </>
+        ) : null}
+      </div>
+    );
+  },
 }));
 
 vi.mock('@utils/toast', () => ({
@@ -234,7 +260,87 @@ describe('PatientVisitlDetailNotes 409 conflict draft', () => {
     });
     expect(saved).toBe(false);
     expect(upsert).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-testid^="editor-treatment-11"]')?.getAttribute('data-notes')).toContain('Nyeri gigi');
+    const editor = container.querySelector('[data-testid^="editor-treatment-11"]');
+    expect(editor?.getAttribute('data-notes')).toContain('Nyeri gigi');
+    expect(editor?.getAttribute('data-visible')).toContain('Nyeri gigi');
+  });
+
+  it('keeps legacy text in the save payload after an edit (blocks-only editor)', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const upsert = vi.fn().mockResolvedValue(undefined);
+    const raw = 'a < b & c\nline2 ';
+    const legacy: PatientVisitDetail = {
+      ...existingNote,
+      notes: { text: raw },
+    };
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          visitDetail={legacy}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          updateVisitFunc={vi.fn()}
+          roomsReady
+        />,
+      );
+    });
+
+    const visible = container.querySelector('[data-testid^="editor-treatment-11"]')?.getAttribute('data-visible') ?? '';
+    expect(visible).toContain('a &lt; b &amp; c');
+    expect(visible).toContain('line2 ');
+
+    await act(async () => {
+      container.querySelector('[data-testid="seed-append"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await handle.current?.save();
+    });
+    expect(saved).toBe(true);
+    expect(upsert).toHaveBeenCalledTimes(1);
+    const payload = upsert.mock.calls[0][0] as PatientVisitDetail;
+    const blocks = (payload.notes as { blocks: { data?: { text?: string } }[] }).blocks;
+    expect(blocks.some((block) => String(block.data?.text ?? '').includes('a &lt; b &amp; c'))).toBe(true);
+    expect(blocks.some((block) => String(block.data?.text ?? '').includes('line2 '))).toBe(true);
+    expect(blocks.some((block) => block.data?.text === 'new line')).toBe(true);
+  });
+
+  it('renders unknown note shapes read-only without an editable editor', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const upsert = vi.fn().mockResolvedValue(undefined);
+    const weird: PatientVisitDetail = {
+      ...existingNote,
+      notes: { blocks: 'x' },
+    };
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          visitDetail={weird}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          updateVisitFunc={vi.fn()}
+          roomsReady
+        />,
+      );
+    });
+
+    expect(container.querySelector('[data-testid$="-unsupported"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="seed-draft"]')).toBeNull();
+    expect(container.textContent).toContain('patient.noteUnsupportedFormat');
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await handle.current?.save();
+    });
+    expect(saved).toBe(false);
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it('hides an empty 409 draft and clears dirty', async () => {

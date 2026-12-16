@@ -7,7 +7,7 @@ import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
 import { showErrorToast, showInfoToast } from '@utils/toast';
 import { formatDateTimeHHmm } from '@utils/common';
-import { noteHasContent, normalizeNotesPayload } from '@utils/noteContent';
+import { noteHasContent, normalizeNotesPayload, notesForEditor } from '@utils/noteContent';
 import { parseNoteExistsError } from '@utils/apiErrors';
 import { groupNotesByRoom, mergeDraftIntoNoteNotes, noteAfterExistsConflict, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName, sortNotesNewestFirst } from '@utils/noteRoomLabel';
 
@@ -32,6 +32,55 @@ export type VisitNotesHandle = {
     save: () => Promise<boolean>;
     isDirty: () => boolean;
 };
+
+/** Hand notes to Editor.js only after legacy/unknown shaping. */
+function NotesEditor({
+    id,
+    notes,
+    readOnly,
+    placeHolder,
+    className,
+    onChange,
+    patientUuid,
+    visitId,
+    journeyPointId,
+}: {
+    id: string;
+    notes: unknown;
+    readOnly: boolean;
+    placeHolder: string;
+    className: string;
+    onChange: (data: Record<string, unknown>) => void;
+    patientUuid: string;
+    visitId: number;
+    journeyPointId: string;
+}) {
+    const prepared = notesForEditor(notes);
+    if (prepared.mode === 'unsupported') {
+        return (
+            <div data-testid={`${id}-unsupported`} className="space-y-2 py-1">
+                <p className="text-[13px] text-[#5C6B80]">{t('patient.noteUnsupportedFormat')}</p>
+                <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F5F8FC] p-2 text-[12px] text-[#0D1B2A]">
+                    {prepared.preview}
+                </pre>
+            </div>
+        );
+    }
+    return (
+        <EditorComponent
+            key={id}
+            id={id}
+            readOnly={readOnly}
+            data={prepared.data}
+            placeHolder={placeHolder}
+            className={className}
+            onChange={onChange}
+            patientUuid={patientUuid}
+            visitId={visitId}
+            journeyPointId={journeyPointId}
+        />
+    );
+}
 
 /** Flat shell shared with ArrivalRow — no wash header / ring. */
 function NoteCard({
@@ -352,10 +401,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     {index > 0 && note.create_time ? (
                                         <p className="pb-1 text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(note.create_time)}</p>
                                     ) : null}
-                                    <EditorComponent key={blockId}
+                                    <NotesEditor
                                         id={blockId}
+                                        notes={note.notes}
                                         readOnly={true}
-                                        data={note.notes}
                                         placeHolder=""
                                         className="min-h-0"
                                         onChange={() => {}}
@@ -434,10 +483,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     </>
                                 )}
                             >
-                                <EditorComponent key={`${editorId}-conflict-draft`}
+                                <NotesEditor
                                     id={`${editorId}-conflict-draft`}
+                                    notes={conflictDraft}
                                     readOnly={true}
-                                    data={conflictDraft}
                                     placeHolder=""
                                     className="min-h-0"
                                     onChange={() => {}}
@@ -464,10 +513,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     </>
                                 )}
                             >
-                                <EditorComponent key={editorId}
+                                <NotesEditor
                                     id={editorId}
+                                    notes={activeEditorNote?.notes}
                                     readOnly={false}
-                                    data={activeEditorNote?.notes}
                                     placeHolder="Write your notes here..."
                                     className="min-h-[220px]"
                                     onChange={handleNoteChange}
@@ -521,10 +570,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                         </>
                                     )}
                                 >
-                                    <EditorComponent key={blockId}
+                                    <NotesEditor
                                         id={blockId}
+                                        notes={note.notes}
                                         readOnly={true}
-                                        data={note.notes}
                                         placeHolder=""
                                         className="min-h-0"
                                         onChange={() => {}}
