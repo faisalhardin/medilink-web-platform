@@ -7,7 +7,7 @@ import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
 import { showErrorToast, showInfoToast } from '@utils/toast';
 import { formatDateTimeHHmm } from '@utils/common';
-import { noteHasContent, normalizeNotesPayload, notesForEditor } from '@utils/noteContent';
+import { noteHasContent, normalizeNotesPayload, notesAreWhitespaceOnly, notesForEditor } from '@utils/noteContent';
 import { parseNoteExistsError } from '@utils/apiErrors';
 import { groupNotesByRoom, mergeDraftIntoNoteNotes, noteAfterExistsConflict, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName, sortNotesNewestFirst } from '@utils/noteRoomLabel';
 
@@ -255,9 +255,12 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
     const copyConflictDraftIntoNote = useCallback(() => {
         if (!conflictDraft || !activeEditorNote) return;
+        const base = updatedNoteRef.current?.notes ?? activeEditorNote.notes;
+        const view = notesForEditor(base);
+        if (view.mode !== 'editor') return;
         const merged = {
             ...activeEditorNote,
-            notes: mergeDraftIntoNoteNotes(updatedNoteRef.current?.notes ?? activeEditorNote.notes, conflictDraft),
+            notes: mergeDraftIntoNoteNotes(view.data, conflictDraft),
         };
         updatedNoteRef.current = merged;
         setEditorNote(merged);
@@ -304,7 +307,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                 const existing = await reloadNoteById(conflict.noteId);
                 if (existing?.id) {
                     const { editorNote: loaded, keptDraft } = noteAfterExistsConflict(existing, noteToSave.notes);
-                    const draftEmpty = !noteHasContent(keptDraft);
+                    const draftEmpty = !noteHasContent(keptDraft) || notesAreWhitespaceOnly(keptDraft);
                     updatedNoteRef.current = loaded;
                     newNoteRef.current = null;
                     setEditorNote(loaded);
@@ -447,6 +450,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const visibleListedGroups = groupNotesByRoom(visibleListedNotes);
     const olderCurrentRoomNotes = listedNotes.filter((note) => noteRoomKey(note.service_point_id) === currentRoomKey);
     const showCurrentArrival = showCurrentEditor && !writingNote && !noteHasContent(activeEditorNote?.notes);
+    const canCopyConflictDraft = notesForEditor(activeEditorNote?.notes).mode === 'editor';
 
     return (
         <div className='w-full max-w-4xl mx-auto'>
@@ -466,7 +470,12 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                             <button
                                                 type="button"
                                                 data-testid="note-conflict-copy"
-                                                className="text-[13px] font-semibold text-[#0B57D0] underline decoration-[#0B57D0]/40 underline-offset-2 hover:text-[#0847B0]"
+                                                disabled={!canCopyConflictDraft}
+                                                className={`text-[13px] font-semibold underline underline-offset-2 ${
+                                                    canCopyConflictDraft
+                                                        ? 'text-[#0B57D0] decoration-[#0B57D0]/40 hover:text-[#0847B0]'
+                                                        : 'cursor-not-allowed text-[#9AA8BC] decoration-[#9AA8BC]/40'
+                                                }`}
                                                 onClick={copyConflictDraftIntoNote}
                                             >
                                                 {t('patient.noteCopyIntoNote')}

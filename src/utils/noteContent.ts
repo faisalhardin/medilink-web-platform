@@ -59,26 +59,35 @@ export type NotesForEditor =
  * Unknown shapes are unsupported so they never open as an empty editable editor.
  */
 export function notesForEditor(notes: unknown): NotesForEditor {
-  if (notes == null || typeof notes !== 'object') {
+  if (notes == null) {
     return { mode: 'editor', data: { blocks: [] } };
+  }
+  if (typeof notes !== 'object') {
+    return { mode: 'unsupported', preview: JSON.stringify(notes) };
   }
   const obj = notes as Record<string, unknown>;
   if (Object.keys(obj).length === 0) {
     return { mode: 'editor', data: { blocks: [] } };
   }
-  if (Array.isArray(obj.blocks)) {
-    return { mode: 'editor', data: obj };
+  const blocks = obj.blocks;
+  const hasNonEmptyBlocks = Array.isArray(blocks) && blocks.length > 0;
+  const hasText = typeof obj.text === 'string';
+  if (hasText && hasNonEmptyBlocks) {
+    return { mode: 'unsupported', preview: JSON.stringify(obj, null, 2) };
   }
-  if ('blocks' in obj && obj.blocks == null) {
-    return { mode: 'editor', data: { blocks: [] } };
-  }
-  if (typeof obj.text === 'string' && !('blocks' in obj)) {
+  if (hasText) {
     return {
       mode: 'editor',
       data: {
-        blocks: [{ type: 'paragraph', data: { text: escapeNoteHtml(obj.text) } }],
+        blocks: [{ type: 'paragraph', data: { text: escapeNoteHtml(obj.text as string) } }],
       },
     };
+  }
+  if (Array.isArray(blocks)) {
+    return { mode: 'editor', data: obj };
+  }
+  if ('blocks' in obj && blocks == null) {
+    return { mode: 'editor', data: { blocks: [] } };
   }
   return { mode: 'unsupported', preview: JSON.stringify(obj, null, 2) };
 }

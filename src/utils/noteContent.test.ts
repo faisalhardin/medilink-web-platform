@@ -68,8 +68,25 @@ describe('escapeNoteHtml / notesForEditor', () => {
     expect(notesForEditor({ blocks: null })).toEqual({ mode: 'editor', data: { blocks: [] } });
   });
 
+  it('prefers text when blocks is missing, null, or empty', () => {
+    const expected = {
+      mode: 'editor' as const,
+      data: {
+        blocks: [{ type: 'paragraph', data: { text: escapeNoteHtml('Nyeri gigi') } }],
+      },
+    };
+    expect(notesForEditor({ text: 'Nyeri gigi', blocks: null })).toEqual(expected);
+    expect(notesForEditor({ text: 'Nyeri gigi', blocks: [] })).toEqual(expected);
+  });
+
   it('marks unknown shapes as unsupported', () => {
     expect(notesForEditor({ blocks: 'x' }).mode).toBe('unsupported');
     expect(notesForEditor({ time: 1, version: '2.0' }).mode).toBe('unsupported');
+    expect(notesForEditor('Nyeri gigi').mode).toBe('unsupported');
+    expect(notesForEditor(42).mode).toBe('unsupported');
+    expect(notesForEditor({
+      text: 'legacy',
+      blocks: [{ type: 'paragraph', data: { text: 'blocks' } }],
+    }).mode).toBe('unsupported');
   });
 });

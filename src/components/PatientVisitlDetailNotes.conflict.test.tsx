@@ -69,6 +69,15 @@ vi.mock('./EditorComponent', () => ({
             >
               append
             </button>
+            <button
+              type="button"
+              data-testid="seed-blank"
+              onClick={() =>
+                onChange({ blocks: [{ type: 'paragraph', data: { text: '   ' } }] })
+              }
+            >
+              blank
+            </button>
           </>
         ) : null}
       </div>
@@ -381,5 +390,135 @@ describe('PatientVisitlDetailNotes 409 conflict draft', () => {
     expect(handle.current?.isDirty()).toBe(false);
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     expect(container.querySelector('[data-testid^="editor-treatment-11"]')?.getAttribute('data-notes')).toContain('Server kept');
+  });
+
+  it('hides a blank-paragraph 409 draft and clears dirty', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const upsert = vi.fn().mockRejectedValue(noteExistsErr(11));
+    const reload = vi.fn().mockResolvedValue(existingNote);
+    const onDirtyChange = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          reloadNoteById={reload}
+          updateVisitFunc={vi.fn()}
+          onDirtyChange={onDirtyChange}
+          roomsReady
+        />,
+      );
+    });
+
+    await act(async () => {
+      container.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="seed-blank"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await handle.current?.save();
+    });
+
+    expect(container.querySelector('[data-testid="note-conflict-copy"]')).toBeNull();
+    expect(handle.current?.isDirty()).toBe(false);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('copy after 409 on a legacy note keeps original text then draft on save', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const legacyLoaded: PatientVisitDetail = {
+      ...existingNote,
+      notes: { text: 'Nyeri gigi' },
+    };
+    const upsert = vi.fn()
+      .mockRejectedValueOnce(noteExistsErr(11))
+      .mockResolvedValueOnce(undefined);
+    const reload = vi.fn().mockResolvedValue(legacyLoaded);
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          reloadNoteById={reload}
+          updateVisitFunc={vi.fn()}
+          roomsReady
+        />,
+      );
+    });
+
+    await act(async () => {
+      container.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="seed-draft"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await handle.current?.save();
+    });
+
+    expect(container.querySelector('[data-testid="note-conflict-copy"]')).toBeTruthy();
+    expect((container.querySelector('[data-testid="note-conflict-copy"]') as HTMLButtonElement).disabled).toBe(false);
+
+    await act(async () => {
+      container.querySelector('[data-testid="note-conflict-copy"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await handle.current?.save();
+    });
+
+    expect(upsert).toHaveBeenCalledTimes(2);
+    const payload = upsert.mock.calls[1][0] as PatientVisitDetail;
+    const blocks = (payload.notes as { blocks: { data?: { text?: string } }[] }).blocks;
+    expect(blocks.some((block) => String(block.data?.text ?? '').includes('Nyeri gigi'))).toBe(true);
+    expect(blocks.some((block) => block.data?.text === 'My draft')).toBe(true);
+  });
+
+  it('disables Copy into note when the 409-loaded note is unsupported', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const weird: PatientVisitDetail = {
+      ...existingNote,
+      notes: { blocks: 'x' },
+    };
+    const upsert = vi.fn().mockRejectedValue(noteExistsErr(11));
+    const reload = vi.fn().mockResolvedValue(weird);
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          reloadNoteById={reload}
+          updateVisitFunc={vi.fn()}
+          roomsReady
+        />,
+      );
+    });
+
+    await act(async () => {
+      container.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="seed-draft"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await handle.current?.save();
+    });
+
+    const copy = container.querySelector('[data-testid="note-conflict-copy"]') as HTMLButtonElement | null;
+    expect(copy).toBeTruthy();
+    expect(copy?.disabled).toBe(true);
+    expect(container.querySelector('[data-testid$="-unsupported"]')).toBeTruthy();
   });
 });
