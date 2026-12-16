@@ -4,12 +4,14 @@ export interface ApiErrorItem {
   error_name: string;
   error_description: string;
   count?: number;
+  note_id?: number;
 }
 
 interface AxiosErrorLike {
   config?: {
     url?: string;
     baseURL?: string;
+    method?: string;
     skipErrorReport?: boolean;
   };
   response?: {
@@ -166,6 +168,32 @@ export function getApiErrorMessage(error: unknown): string {
 export function getApiErrorStatus(error: unknown): number | undefined {
   if (!error || typeof error !== 'object') return undefined;
   return (error as AxiosErrorLike).response?.status;
+}
+
+/** 409 note_exists from POST /v1/visit-detail — caller reloads note_id; no silent retry. */
+export function parseNoteExistsError(error: unknown): { noteId: number } | null {
+  if (getApiErrorStatus(error) !== 409) return null;
+  for (const item of getApiErrorItems(error)) {
+    if (item.error_name !== 'note_exists') continue;
+    if (typeof item.note_id === 'number' && item.note_id > 0) {
+      return { noteId: item.note_id };
+    }
+  }
+  return null;
+}
+
+function isVisitDetailPostUrl(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const cfg = (error as AxiosErrorLike).config;
+  const method = (cfg?.method ?? '').toLowerCase();
+  if (method && method !== 'post') return false;
+  const raw = `${cfg?.baseURL ?? ''}${cfg?.url ?? ''}`;
+  const path = raw.replace(/^https?:\/\/[^/]+/i, '');
+  return /\/v1\/visit-detail\/?$/.test(path) || /\/v1\/visit-detail\/?\?/.test(path);
+}
+
+export function shouldSkipNoteExistsErrorReport(error: unknown): boolean {
+  return isVisitDetailPostUrl(error) && parseNoteExistsError(error) !== null;
 }
 
 export function isClientErrorStatus(status: number | undefined): boolean {

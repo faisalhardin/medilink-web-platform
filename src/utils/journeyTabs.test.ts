@@ -18,7 +18,7 @@ function makeVisitDetail(id: number, journey_point_id: string, name_mst_journey_
     id,
     journey_point_id,
     name_mst_journey_point,
-    id_patient_visit: 1,
+    id_trx_patient_visit: 1,
     notes: {},
   };
 }

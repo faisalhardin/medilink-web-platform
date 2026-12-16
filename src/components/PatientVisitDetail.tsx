@@ -17,6 +17,7 @@ import { useDrawer } from 'hooks/useDrawer';
 import { useJourneyBoards } from 'hooks/useJourneyBoards';
 import Drawer from "./Drawer";
 import { buildJourneyTabs, earlierNotesForRender, filterNotesForTab, JourneyTab, EARLIER_NOTES_TAB_ID } from '@utils/journeyTabs';
+import { noteForCurrentRoom } from '@utils/noteRoomLabel';
 import { PatientVisitsComponent } from './PatientComponent';
 import { PatientDetailInfoContent } from './PatientDetailInfo';
 import { AnamnesaTabContent } from './AnamnesaTabContent';
@@ -30,6 +31,8 @@ import { visitHadRoom } from '@utils/visitRoomMove';
 import { VisitRecallList } from './VisitRecallList';
 import VisitContributorPanel from './compensation/VisitContributorPanel';
 import ContentCard from './compensation/ContentCard';
+import { listServicePoints } from '@requests/servicePoint';
+import { visitCurrentRoomName } from '@utils/noteRoomLabel';
 
 function VisitFolderTab({
     name,
@@ -91,6 +94,8 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
     const [notesSaving, setNotesSaving] = useState(false);
     const [notesJustSaved, setNotesJustSaved] = useState(false);
     const notesHandleRef = useRef<VisitNotesHandle | null>(null);
+    const [roomNames, setRoomNames] = useState<Record<number, string>>({});
+    const [roomsReady, setRoomsReady] = useState(false);
     const viewPatientRecordDrawer = useDrawer();
     const { openModal, closeModal } = useModal();
     const { boards } = useJourneyBoards();
@@ -261,6 +266,27 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         void loadVisit();
     }, [loadVisit])
 
+    useEffect(() => {
+        setRoomNames({});
+        setRoomsReady(false);
+        let cancelled = false;
+        // One list call; include_archived only lands when the caller can manage rooms.
+        listServicePoints({ include_archived: true }, { skipErrorReport: true })
+            .then((rooms) => {
+                if (cancelled) return;
+                const next: Record<number, string> = {};
+                for (const room of rooms) next[room.id] = room.name;
+                setRoomNames(next);
+                setRoomsReady(true);
+            })
+            .catch(() => {
+                if (!cancelled) setRoomsReady(true);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [patientVisitId]);
+
     /**
      * Upserts (creates or updates) a patient visit detail record
      * Handles both new visit detail creation and existing record updates
@@ -273,7 +299,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
             // (which might include an ID or other server-generated fields)
             const resp = await UpsertPatientVisitDetailRequest({
                 id: visitDetail.id,
-                id_trx_patient_visit: visitDetail.id_patient_visit,
+                id_trx_patient_visit: visitDetail.id_trx_patient_visit || patientVisit.id,
                 id_mst_journey_point: visitDetail.journey_point_id,
                 notes: visitDetail.notes,
                 service_point_id: visitDetail.service_point_id,
@@ -308,6 +334,14 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
             throw error; // Re-throw if you want calling code to handle it
         }
     }
+
+    const reloadNoteById = useCallback(async (noteId: number): Promise<PatientVisitDetail | undefined> => {
+        const detailedVisit = await GetPatientVisitDetailedByID(patientVisitId);
+        if (!detailedVisit) return undefined;
+        setVisitDetails(detailedVisit.patient_journeypoints);
+        setPatientVisit(detailedVisit);
+        return detailedVisit.patient_journeypoints.find((note) => note.id === noteId);
+    }, [patientVisitId]);
 
     async function updateProductOrder(visit: UpdatePatientVisitRequest) {
         try {
@@ -569,14 +603,23 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                         <div className={`order-2 w-full pb-24 lg:order-1 ${activeTab.readOnly ? '' : 'lg:w-9/12 lg:pr-4'}`}>
                             <PatientVisitlDetailNotes
                                 ref={notesHandleRef}
-                                visitDetail={filterNotesForTab(visitDetails, activeTab.id)[0]}
+                                visitDetail={
+                                    String(activeTab.id) === String(patientVisit.journey_point_id)
+                                        ? noteForCurrentRoom(filterNotesForTab(visitDetails, activeTab.id), patientVisit.service_point_id)
+                                        : undefined
+                                }
+                                tabNotes={filterNotesForTab(visitDetails, activeTab.id)}
                                 earlierNotes={activeTab.readOnly ? earlierNotesForRender(visitDetails) : undefined}
                                 activeTab={activeTab}
                                 patientVisit={patientVisit}
                                 journeyPoints={boardJourneyPoints}
                                 upsertVisitDetailFunc={upsertVisitDetail}
+                                reloadNoteById={reloadNoteById}
                                 updateVisitFunc={updateProductOrder}
                                 onDirtyChange={handleNotesDirtyChange}
+                                roomNames={roomNames}
+                                roomsReady={roomsReady}
+                                currentRoomName={visitCurrentRoomName(patientVisit)}
                             />
                         </div>
                     </div>
