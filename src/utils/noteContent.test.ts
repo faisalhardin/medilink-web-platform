@@ -14,6 +14,11 @@ describe('noteHasContent', () => {
     expect(noteHasContent({ text: 'Nyeri gigi' })).toBe(true);
   });
 
+  it('treats text next to empty or null blocks as content', () => {
+    expect(noteHasContent({ text: 'Nyeri gigi', blocks: [] })).toBe(true);
+    expect(noteHasContent({ text: 'Nyeri gigi', blocks: null })).toBe(true);
+  });
+
   it('treats any non-empty blocks array as content (server rule)', () => {
     expect(noteHasContent({ blocks: [{ type: 'paragraph', data: { text: '  ' } }] })).toBe(true);
     expect(noteHasContent({ blocks: [{ type: 'paragraph', data: { text: 'Nyeri' } }] })).toBe(true);
@@ -41,6 +46,13 @@ describe('normalizeNotesPayload', () => {
     expect(normalizeNotesPayload(nonArrayBlocks)).toEqual(nonArrayBlocks);
     expect(normalizeNotesPayload(null)).toEqual({ blocks: [] });
     expect(normalizeNotesPayload({ blocks: null })).toEqual({ blocks: [] });
+  });
+
+  it('does not collapse text next to empty or null blocks', () => {
+    const withEmpty = { text: 'x', blocks: [] as unknown[] };
+    const withNull = { text: 'x', blocks: null };
+    expect(normalizeNotesPayload(withEmpty)).toEqual(withEmpty);
+    expect(normalizeNotesPayload(withNull)).toEqual(withNull);
   });
 });
 
@@ -88,5 +100,6 @@ describe('escapeNoteHtml / notesForEditor', () => {
       text: 'legacy',
       blocks: [{ type: 'paragraph', data: { text: 'blocks' } }],
     }).mode).toBe('unsupported');
+    expect(notesForEditor({ text: 'legacy', blocks: 'x' }).mode).toBe('unsupported');
   });
 });

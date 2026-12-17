@@ -482,6 +482,52 @@ describe('PatientVisitlDetailNotes 409 conflict draft', () => {
     expect(blocks.some((block) => block.data?.text === 'My draft')).toBe(true);
   });
 
+  it('does not upsert when Save is clicked with an open 409 draft and untouched editor', async () => {
+    const handle = createRef<VisitNotesHandle>();
+    const legacyLoaded: PatientVisitDetail = {
+      ...existingNote,
+      notes: { text: 'Nyeri gigi', blocks: [] },
+    };
+    const upsert = vi.fn().mockRejectedValue(noteExistsErr(11));
+    const reload = vi.fn().mockResolvedValue(legacyLoaded);
+
+    await act(async () => {
+      root.render(
+        <PatientVisitlDetailNotes
+          ref={handle}
+          patientVisit={patientVisit}
+          activeTab={{ id: 'treatment', name: 'Treatment', position: 1, is_owned: true, type: 'journey' }}
+          journeyPoints={[{ id: 'treatment', name: 'Treatment', position: 1, board_id: 1, is_owned: true }]}
+          upsertVisitDetailFunc={upsert}
+          reloadNoteById={reload}
+          updateVisitFunc={vi.fn()}
+          roomsReady
+        />,
+      );
+    });
+
+    await act(async () => {
+      container.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="seed-draft"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await handle.current?.save();
+    });
+
+    expect(container.querySelector('[data-testid="note-conflict-copy"]')).toBeTruthy();
+    expect(handle.current?.isDirty()).toBe(true);
+    upsert.mockClear();
+
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await handle.current?.save();
+    });
+    expect(saved).toBe(false);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
   it('disables Copy into note when the 409-loaded note is unsupported', async () => {
     const handle = createRef<VisitNotesHandle>();
     const weird: PatientVisitDetail = {

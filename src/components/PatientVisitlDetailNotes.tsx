@@ -282,6 +282,14 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const saveNote = useCallback(async (): Promise<boolean> => {
         if (!canSaveVisitNote(activeTab.readOnly)) return false;
         if (!isChangedRef.current) return false;
+        // 409 draft open + editor untouched → do not re-upsert the loaded note
+        if (conflictDraft) {
+            const loadedNotes = activeEditorNote?.notes;
+            const currentNotes = updatedNoteRef.current?.notes ?? loadedNotes;
+            if (JSON.stringify(currentNotes ?? null) === JSON.stringify(loadedNotes ?? null)) {
+                return false;
+            }
+        }
         const noteToSave = updatedNoteRef.current || activeEditorNote || newNoteRef.current;
 
         if (!noteToSave) {
@@ -331,7 +339,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             showErrorToast(t('patient.saveNotesFailed'));
             return false;
         }
-    }, [activeEditorNote, activeTab.readOnly, reloadNoteById, setDirty, upsertVisitDetailFunc]);
+    }, [activeEditorNote, activeTab.readOnly, conflictDraft, reloadNoteById, setDirty, upsertVisitDetailFunc]);
 
     useImperativeHandle(ref, () => ({
         save: saveNote,

@@ -1,8 +1,15 @@
-/** Server empty rule + legacy display: null/`{}`/`blocks` []|null are empty; no `blocks` key is content. */
+const NOTE_META_KEYS = new Set(['blocks', 'time', 'version']);
+
+function hasNonMetaKeys(obj: Record<string, unknown>): boolean {
+  return Object.keys(obj).some((key) => !NOTE_META_KEYS.has(key));
+}
+
+/** Server empty rule: null/`{}`/`blocks` []|null are empty; any non-meta key (e.g. `text`) is content. */
 export function noteHasContent(notes: unknown): boolean {
   if (notes == null || typeof notes !== 'object') return false;
   const obj = notes as Record<string, unknown>;
   if (Object.keys(obj).length === 0) return false;
+  if (hasNonMetaKeys(obj)) return true;
   if (!('blocks' in obj)) return true;
   const blocks = obj.blocks;
   if (blocks == null) return false;
@@ -23,10 +30,12 @@ function blockHasReadableText(raw: unknown): boolean {
   return true;
 }
 
-/** True when `blocks` is an array with no readable text. Other shapes are not whitespace-only. */
+/** True when `blocks` is an array with no readable text. Legacy/other keys are not whitespace-only. */
 export function notesAreWhitespaceOnly(notes: unknown): boolean {
   if (notes == null || typeof notes !== 'object') return true;
-  const blocks = (notes as { blocks?: unknown }).blocks;
+  const obj = notes as Record<string, unknown>;
+  if (hasNonMetaKeys(obj)) return false;
+  const blocks = obj.blocks;
   if (!Array.isArray(blocks)) return false;
   if (blocks.length === 0) return true;
   return !blocks.some(blockHasReadableText);
@@ -70,9 +79,10 @@ export function notesForEditor(notes: unknown): NotesForEditor {
     return { mode: 'editor', data: { blocks: [] } };
   }
   const blocks = obj.blocks;
-  const hasNonEmptyBlocks = Array.isArray(blocks) && blocks.length > 0;
+  const blocksEmptyOrAbsent = blocks == null || (Array.isArray(blocks) && blocks.length === 0);
   const hasText = typeof obj.text === 'string';
-  if (hasText && hasNonEmptyBlocks) {
+  // text next to any blocks value other than null/[] → read-only (never drop the other side)
+  if (hasText && !blocksEmptyOrAbsent) {
     return { mode: 'unsupported', preview: JSON.stringify(obj, null, 2) };
   }
   if (hasText) {
