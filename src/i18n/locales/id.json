@@ -123,6 +123,7 @@
     "noteConflictDraft": "Draf belum disimpan",
     "noteCopyIntoNote": "Salin ke catatan",
     "noteDismissDraft": "Buang draf",
+    "noteUnsupportedFormat": "Catatan ini memakai format yang tidak didukung dan tidak dapat diedit di sini.",
     "noteTakenInRoom": "Diambil di {{name}}",
     "noteRoomUnknown": "Ruangan tidak tercatat",
     "noteRoomFallback": "Ruangan {{id}}",

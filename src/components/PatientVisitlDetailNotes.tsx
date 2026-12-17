@@ -7,7 +7,7 @@ import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
 import { showErrorToast, showInfoToast } from '@utils/toast';
 import { formatDateTimeHHmm } from '@utils/common';
-import { noteHasContent, normalizeNotesPayload } from '@utils/noteContent';
+import { noteHasContent, normalizeNotesPayload, notesAreWhitespaceOnly, notesForEditor } from '@utils/noteContent';
 import { parseNoteExistsError } from '@utils/apiErrors';
 import { groupNotesByRoom, mergeDraftIntoNoteNotes, noteAfterExistsConflict, noteIdForSave, noteRoomId, noteRoomKey, otherNotesForTab, resolveRoomName, sortNotesNewestFirst } from '@utils/noteRoomLabel';
 
@@ -32,6 +32,55 @@ export type VisitNotesHandle = {
     save: () => Promise<boolean>;
     isDirty: () => boolean;
 };
+
+/** Hand notes to Editor.js only after legacy/unknown shaping. */
+function NotesEditor({
+    id,
+    notes,
+    readOnly,
+    placeHolder,
+    className,
+    onChange,
+    patientUuid,
+    visitId,
+    journeyPointId,
+}: {
+    id: string;
+    notes: unknown;
+    readOnly: boolean;
+    placeHolder: string;
+    className: string;
+    onChange: (data: Record<string, unknown>) => void;
+    patientUuid: string;
+    visitId: number;
+    journeyPointId: string;
+}) {
+    const prepared = notesForEditor(notes);
+    if (prepared.mode === 'unsupported') {
+        return (
+            <div data-testid={`${id}-unsupported`} className="space-y-2 py-1">
+                <p className="text-[13px] text-[#5C6B80]">{t('patient.noteUnsupportedFormat')}</p>
+                <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F5F8FC] p-2 text-[12px] text-[#0D1B2A]">
+                    {prepared.preview}
+                </pre>
+            </div>
+        );
+    }
+    return (
+        <EditorComponent
+            key={id}
+            id={id}
+            readOnly={readOnly}
+            data={prepared.data}
+            placeHolder={placeHolder}
+            className={className}
+            onChange={onChange}
+            patientUuid={patientUuid}
+            visitId={visitId}
+            journeyPointId={journeyPointId}
+        />
+    );
+}
 
 /** Flat shell shared with ArrivalRow — no wash header / ring. */
 function NoteCard({
@@ -206,9 +255,12 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
     const copyConflictDraftIntoNote = useCallback(() => {
         if (!conflictDraft || !activeEditorNote) return;
+        const base = updatedNoteRef.current?.notes ?? activeEditorNote.notes;
+        const view = notesForEditor(base);
+        if (view.mode !== 'editor') return;
         const merged = {
             ...activeEditorNote,
-            notes: mergeDraftIntoNoteNotes(activeEditorNote.notes, conflictDraft),
+            notes: mergeDraftIntoNoteNotes(view.data, conflictDraft),
         };
         updatedNoteRef.current = merged;
         setEditorNote(merged);
@@ -229,6 +281,15 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
 
     const saveNote = useCallback(async (): Promise<boolean> => {
         if (!canSaveVisitNote(activeTab.readOnly)) return false;
+        if (!isChangedRef.current) return false;
+        // 409 draft open + editor untouched → do not re-upsert the loaded note
+        if (conflictDraft) {
+            const loadedNotes = activeEditorNote?.notes;
+            const currentNotes = updatedNoteRef.current?.notes ?? loadedNotes;
+            if (JSON.stringify(currentNotes ?? null) === JSON.stringify(loadedNotes ?? null)) {
+                return false;
+            }
+        }
         const noteToSave = updatedNoteRef.current || activeEditorNote || newNoteRef.current;
 
         if (!noteToSave) {
@@ -254,17 +315,23 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                 const existing = await reloadNoteById(conflict.noteId);
                 if (existing?.id) {
                     const { editorNote: loaded, keptDraft } = noteAfterExistsConflict(existing, noteToSave.notes);
+                    const draftEmpty = !noteHasContent(keptDraft) || notesAreWhitespaceOnly(keptDraft);
                     updatedNoteRef.current = loaded;
                     newNoteRef.current = null;
                     setEditorNote(loaded);
-                    setConflictDraft(
-                        keptDraft && typeof keptDraft === 'object'
-                            ? keptDraft as Record<string, unknown>
-                            : { blocks: [] },
-                    );
+                    if (draftEmpty) {
+                        setConflictDraft(null);
+                        setDirty(false);
+                    } else {
+                        setConflictDraft(
+                            keptDraft && typeof keptDraft === 'object'
+                                ? keptDraft as Record<string, unknown>
+                                : { blocks: [] },
+                        );
+                        setDirty(true);
+                    }
                     setEditorEpoch((n) => n + 1);
                     setWritingNote(true);
-                    setDirty(true);
                     showInfoToast(t('patient.noteExistsReload'));
                     return false;
                 }
@@ -272,7 +339,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             showErrorToast(t('patient.saveNotesFailed'));
             return false;
         }
-    }, [activeEditorNote, activeTab.readOnly, reloadNoteById, setDirty, upsertVisitDetailFunc]);
+    }, [activeEditorNote, activeTab.readOnly, conflictDraft, reloadNoteById, setDirty, upsertVisitDetailFunc]);
 
     useImperativeHandle(ref, () => ({
         save: saveNote,
@@ -345,10 +412,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     {index > 0 && note.create_time ? (
                                         <p className="pb-1 text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(note.create_time)}</p>
                                     ) : null}
-                                    <EditorComponent key={blockId}
+                                    <NotesEditor
                                         id={blockId}
+                                        notes={note.notes}
                                         readOnly={true}
-                                        data={note.notes}
                                         placeHolder=""
                                         className="min-h-0"
                                         onChange={() => {}}
@@ -391,6 +458,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     const visibleListedGroups = groupNotesByRoom(visibleListedNotes);
     const olderCurrentRoomNotes = listedNotes.filter((note) => noteRoomKey(note.service_point_id) === currentRoomKey);
     const showCurrentArrival = showCurrentEditor && !writingNote && !noteHasContent(activeEditorNote?.notes);
+    const canCopyConflictDraft = notesForEditor(activeEditorNote?.notes).mode === 'editor';
 
     return (
         <div className='w-full max-w-4xl mx-auto'>
@@ -410,7 +478,12 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                             <button
                                                 type="button"
                                                 data-testid="note-conflict-copy"
-                                                className="text-[13px] font-semibold text-[#0B57D0] underline decoration-[#0B57D0]/40 underline-offset-2 hover:text-[#0847B0]"
+                                                disabled={!canCopyConflictDraft}
+                                                className={`text-[13px] font-semibold underline underline-offset-2 ${
+                                                    canCopyConflictDraft
+                                                        ? 'text-[#0B57D0] decoration-[#0B57D0]/40 hover:text-[#0847B0]'
+                                                        : 'cursor-not-allowed text-[#9AA8BC] decoration-[#9AA8BC]/40'
+                                                }`}
                                                 onClick={copyConflictDraftIntoNote}
                                             >
                                                 {t('patient.noteCopyIntoNote')}
@@ -427,10 +500,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     </>
                                 )}
                             >
-                                <EditorComponent key={`${editorId}-conflict-draft`}
+                                <NotesEditor
                                     id={`${editorId}-conflict-draft`}
+                                    notes={conflictDraft}
                                     readOnly={true}
-                                    data={conflictDraft}
                                     placeHolder=""
                                     className="min-h-0"
                                     onChange={() => {}}
@@ -457,10 +530,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     </>
                                 )}
                             >
-                                <EditorComponent key={editorId}
+                                <NotesEditor
                                     id={editorId}
+                                    notes={activeEditorNote?.notes}
                                     readOnly={false}
-                                    data={activeEditorNote?.notes}
                                     placeHolder="Write your notes here..."
                                     className="min-h-[220px]"
                                     onChange={handleNoteChange}
@@ -514,10 +587,10 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                         </>
                                     )}
                                 >
-                                    <EditorComponent key={blockId}
+                                    <NotesEditor
                                         id={blockId}
+                                        notes={note.notes}
                                         readOnly={true}
-                                        data={note.notes}
                                         placeHolder=""
                                         className="min-h-0"
                                         onChange={() => {}}
