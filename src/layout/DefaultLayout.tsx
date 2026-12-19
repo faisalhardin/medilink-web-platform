@@ -1,7 +1,6 @@
 import ColumnNav from "@components/NavColumn";
 import { MobileNavHeader } from "@components/MobileNavHeader";
 import Institution from "@pages/Institution";
-import InstitutionMock from "@pages/InstitutionMock";
 import InventoryPage from "@pages/Inventory";
 import ProductReplenishmentPage from "@pages/ProductReplenishment";
 import JourneyBoard from "@pages/JourneyBoard";
@@ -20,7 +19,23 @@ import CompensationPage from "@pages/Compensation";
 import Forbidden from "@pages/Forbidden";
 import NotFound from "@pages/NotFound";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ComponentType } from "react";
+
+function DevInstitutionMock() {
+  const [Page, setPage] = useState<ComponentType | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void import("@pages/InstitutionMock").then((mod) => {
+      if (!cancelled) setPage(() => mod.default);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return Page ? <Page /> : null;
+}
 // import PatieVisitReg
 
 const CompensationRedirect = () => {
@@ -65,11 +80,13 @@ const DefaultLayout = () => {
               <Institution />
             </ProtectedRoute>
           } />
-          <Route path="/institution/mock" element={
-            <ProtectedRoute>
-              <InstitutionMock />
-            </ProtectedRoute>
-          } />
+          {import.meta.env.DEV && (
+            <Route path="/institution/mock" element={
+              <ProtectedRoute>
+                <DevInstitutionMock />
+              </ProtectedRoute>
+            } />
+          )}
           <Route path="/patient" element={
             <ProtectedRoute>
               <PatientPage />

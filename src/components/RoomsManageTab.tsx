@@ -17,7 +17,7 @@ import { canManageRooms } from '@utils/permissions';
 import { getStorageUser } from '@utils/storage';
 import { parseServicePointError } from '@utils/apiErrors';
 import { notifyRoomLinksChanged, subscribeRoomLinksChanged } from '@utils/journeyPointRoomsCache';
-import type { ServicePoint, ServicePointLocation } from '@models/servicePoint';
+import type { ServicePoint } from '@models/servicePoint';
 import LinkSetDialog, { type LinkSetOption } from '@components/LinkSetDialog';
 import {
   buildColumnNameMap,
@@ -86,14 +86,6 @@ type ClinicalOffDialog =
   | { phase: 'confirm'; room: ServicePoint; submitting: boolean };
 
 const CHIP_LIMIT = 4;
-
-function syncTone(status: ServicePointLocation['sync_status'] | null): string {
-  if (status === 'synced') return 'bg-[#E8F1FF] text-[#0B57D0]';
-  if (status === 'failed') return 'bg-[#FDECEC] text-[#9B2C2C]';
-  if (status === 'inactive') return 'bg-[#F3F6FB] text-[#3D4F6F]';
-  if (status === 'pending' || status === 'processing') return 'bg-[#F3F6FB] text-[#3D4F6F]';
-  return 'bg-[#F3F6FB] text-[#5C6B80]';
-}
 
 /** Plain text badge. Live-region status stays on the clearing message only (FE review). */
 function RoomSyncBadgeLive({ room }: { room: ServicePoint }) {
@@ -291,11 +283,6 @@ export default function RoomsManageTab() {
     selected == null
       ? ''
       : boards.find((board) => board.id === selected.board_id)?.name ?? String(selected.board_id);
-
-  const syncLabel = (status: ServicePointLocation['sync_status'] | null) => {
-    if (!status) return t('institution.syncNone');
-    return t(`institution.sync.${status}`);
-  };
 
   const applyClinical = async (room: ServicePoint, is_clinical: boolean) => {
     setClinicalBusyId(room.id);
@@ -689,7 +676,6 @@ export default function RoomsManageTab() {
                 <ul className="mt-1">
                   {boardRooms.map((room) => {
                     const active = selected?.id === room.id;
-                    const status = room.location?.sync_status ?? null;
                     return (
                       <li key={room.id}>
                         <button
@@ -714,9 +700,6 @@ export default function RoomsManageTab() {
                                 {t('rooms.archived')}
                               </span>
                             )}
-                            <span className={`rounded-full px-2.5 py-1 font-medium ${syncTone(status)}`}>
-                              {syncLabel(status)}
-                            </span>
                           </span>
                         </button>
                       </li>
@@ -747,8 +730,12 @@ export default function RoomsManageTab() {
                       </h2>
                       <p className="mt-1 text-[13px] text-[#5C6B80]">
                         {selectedBoardName}
-                        <span className="mx-2 text-[#C5D0E0]">/</span>
-                        {selected.is_clinical ? t('institution.clinical') : t('institution.nonClinical')}
+                        {clinicalSwitchEnabled && (
+                          <>
+                            <span className="mx-2 text-[#C5D0E0]">/</span>
+                            {selected.is_clinical ? t('institution.clinical') : t('institution.nonClinical')}
+                          </>
+                        )}
                       </p>
                       {clinicalSwitchEnabled &&
                         !selected.archived &&
@@ -778,13 +765,6 @@ export default function RoomsManageTab() {
                           <span>{t('servicePoint.clinical')}</span>
                         </label>
                       )}
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${syncTone(
-                          selected.location?.sync_status ?? null
-                        )}`}
-                      >
-                        {syncLabel(selected.location?.sync_status ?? null)}
-                      </span>
                       {selected.archived && (
                         <span className="rounded-full bg-[#F3F6FB] px-2.5 py-1 text-[12px] font-medium text-[#3D4F6F]">
                           {t('rooms.archived')}
