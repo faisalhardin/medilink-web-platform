@@ -317,14 +317,6 @@
     "noColumns": "Belum ada kolom tertaut.",
     "clinical": "Klinis",
     "nonClinical": "Non-klinis",
-    "syncNone": "Belum dikirim",
-    "sync": {
-      "pending": "Menunggu",
-      "processing": "Mengirim",
-      "synced": "Tersinkron",
-      "failed": "Perlu dicoba lagi",
-      "inactive": "Tidak aktif"
-    },
     "statsTitle": "Pesanan produk",
     "statsLast7Days": "7 hari terakhir",
     "statsCustomRange": "Rentang waktu khusus",

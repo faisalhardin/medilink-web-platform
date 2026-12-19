@@ -317,14 +317,6 @@
     "noColumns": "No columns linked yet.",
     "clinical": "Clinical",
     "nonClinical": "Non-clinical",
-    "syncNone": "Not sent",
-    "sync": {
-      "pending": "Pending",
-      "processing": "Sending",
-      "synced": "Synced",
-      "failed": "Needs retry",
-      "inactive": "Inactive"
-    },
     "statsTitle": "Product orders",
     "statsLast7Days": "Last 7 days",
     "statsCustomRange": "Custom time range",
