@@ -426,10 +426,20 @@
     "moveFailed": "Gagal memindahkan kunjungan",
     "linkRooms": "Tautkan ruangan",
     "earlierNotes": "Catatan lama",
-    "earlierNotesEmpty": "Tidak ada catatan lama"
+    "earlierNotesEmpty": "Tidak ada catatan lama",
+    "addTask": "Tambah tugas",
+    "addColumn": "Tambah Kolom",
+    "enterColumnName": "Masukkan nama kolom...",
+    "creatingColumn": "Membuat...",
+    "columnNameRequired": "Nama kolom wajib diisi",
+    "createColumnFailed": "Gagal membuat kolom. Silakan coba lagi.",
+    "listActions": "Aksi daftar",
+    "linkedRooms": "Ruangan tertaut"
   },
   "filter": {
     "timeRange": "Rentang Waktu",
+    "clear": "Hapus",
+    "quickSelect": "Pilih cepat:",
     "today": "Hari Ini",
     "yesterday": "Kemarin",
     "lastHour": "1 Jam Terakhir",

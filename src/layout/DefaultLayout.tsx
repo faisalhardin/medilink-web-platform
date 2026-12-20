@@ -119,7 +119,9 @@ const DefaultLayout = () => {
           } />
           <Route path="/journey-board/:boardID" element={
             <ProtectedRoute>
-              <JourneyBoard />
+              <div className="flex h-[calc(100dvh-3.25rem)] min-h-0 flex-col lg:h-dvh">
+                <JourneyBoard />
+              </div>
             </ProtectedRoute>
           } />
           <Route path="/inventory" element={

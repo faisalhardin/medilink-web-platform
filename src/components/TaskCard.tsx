@@ -1,4 +1,3 @@
-import { useState } from "react";
 import TrashIcon from "assets/icons/TrashIcon";
 import { Id } from "../types";
 import { useSortable } from "@dnd-kit/sortable";
@@ -23,8 +22,6 @@ interface Props {
 }
 
 function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
-  const [_, setMouseIsOver] = useState(false);
-
   const {
     setNodeRef,
     attributes,
@@ -46,26 +43,33 @@ function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
     transform: CSS.Transform.toString(transform),
   };
 
+  const timeLabel = task.create_time ? formatDateTimeHHmm(task.create_time) : '';
+  const roomLabel = roomClearedFlash
+    ? t('servicePoint.room_cleared')
+    : task.service_point_name;
+  const satuSehatKey = visitSatuSehatStatusKey(task.encounter_sync_status);
+
   if (isDragging) {
     return (
       <div
         ref={setNodeRef}
         style={style}
         className="
-        opacity-40
-        bg-white
-        p-4
-        h-[120px]
-        min-h-[100px]
-        items-center
-        flex
-        text-left
-        rounded-xl
-        border-2
-        border-blue-400
-        shadow-lg
-        cursor-grab
         relative
+        flex
+        shrink-0
+        min-h-[72px]
+        cursor-grab
+        items-center
+        rounded-[12px]
+        border-2
+        border-[#0B57D0]
+        bg-white
+        p-3
+        text-left
+        opacity-40
+        shadow-lg
+        max-sm:min-h-[40px]
         "
       />
     );
@@ -78,76 +82,74 @@ function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
       {...attributes}
       {...listeners}
       className="
-      bg-white
-      p-4
-      h-[120px]
-      min-h-[120px]
-      items-center
-      flex-col
-      text-left
-      rounded-xl
-      border
-      border-gray-200
-      shadow-sm
-      hover:shadow-md
-      hover:border-blue-300
-      cursor-grab
+      group
       relative
+      min-w-0
+      shrink-0
+      cursor-grab
+      rounded-[12px]
+      border
+      border-[#E6EEF8]
+      bg-white
+      p-3
+      text-left
+      shadow-sm
       transition-all
       duration-200
-      group
+      hover:border-[#D7E3F4]
+      hover:shadow-md
+      max-sm:grid
+      max-sm:grid-cols-[auto_minmax(0,1fr)_auto]
+      max-sm:items-center
+      max-sm:gap-x-2
+      max-sm:gap-y-1
+      max-sm:rounded-[10px]
+      max-sm:p-2
+      sm:flex
+      sm:min-h-[108px]
+      sm:flex-col
       "
-      onMouseEnter={() => {
-        setMouseIsOver(true);
-      }}
-      onMouseLeave={() => {
-        setMouseIsOver(false);
-      }}
     >
       {/* ModalLink covering the entire card */}
       <ModalLink to={`/patient-visit/${task.id}`} className="absolute inset-0 z-10">
-        <div className="w-full h-full"></div>
+        <div className="h-full w-full"></div>
       </ModalLink>
 
-      {/* Task ID Badge - Above ModalLink */}
-      <div className="flex justify-between items-start w-full mb-2 relative">
-        <div className="bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-1 rounded-full">
+      <div className="relative mb-2 flex w-full items-start justify-between max-sm:contents">
+        <div className="rounded-full bg-[#E8F1FF] px-2 py-0.5 text-xs font-semibold text-[#0B57D0] max-sm:row-span-2 max-sm:self-start">
           #{task.id}
         </div>
-        <div className="relative z-20">
+        <div className="relative z-20 max-sm:col-start-3 max-sm:row-start-2 max-sm:justify-self-end">
           <TaskCardDropDown taskId={task.id} deleteTask={deleteTask} />
         </div>
       </div>
 
-      {/* Patient Name */}
-      <div className="flex-1 w-full relative">
-        <p className="text-xs sm:text-sm font-medium text-gray-900 leading-tight flex items-center gap-1">
+      <div className="relative w-full min-w-0 flex-1 max-sm:contents">
+        <p className="flex min-w-0 items-center gap-1 text-sm font-semibold leading-tight text-[#0D1B2A] max-sm:col-start-2 max-sm:row-start-1">
           <GenderBadge sex={task.sex} />
-          {task.patient_name}
+          <span className="min-w-0 truncate sm:whitespace-normal">{task.patient_name}</span>
         </p>
-        <p className="text-xs text-gray-400 mt-1">
-          {task.create_time ? formatDateTimeHHmm(task.create_time) : ''}
+        <p className="mt-1 text-xs tabular-nums text-[#8A97AB] max-sm:col-start-3 max-sm:row-start-1 max-sm:mt-0 max-sm:justify-self-end">
+          {timeLabel}
         </p>
         {(roomClearedFlash || task.service_point_name) && (
           <p
-            className={`mt-1 text-[12px] ${
+            title={roomLabel || undefined}
+            className={`mt-2 inline-flex min-w-0 max-w-full overflow-hidden rounded-full px-2 py-0.5 text-xs font-semibold max-sm:col-start-2 max-sm:row-start-2 max-sm:mt-0 max-sm:justify-self-start ${
               roomClearedFlash
-                ? 'inline-flex rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700'
-                : 'text-[#5C6B80]'
+                ? 'bg-[#F3F6FB] text-[#3D4F6F]'
+                : 'bg-[#E8F1FF] text-[#0B57D0]'
             }`}
           >
-            {roomClearedFlash
-              ? t('servicePoint.room_cleared')
-              : task.service_point_name}
+            <span className="min-w-0 truncate">{roomLabel}</span>
           </p>
         )}
-        {visitSatuSehatStatusKey(task.encounter_sync_status) ? (
-          <p className="mt-1 text-[12px] text-red-600">
+        {satuSehatKey ? (
+          <p className="mt-1 text-[12px] text-[#9B2C2C] max-sm:col-span-3">
             {visitSatuSehatStatusLabel(task.encounter_sync_status, t)}
           </p>
         ) : null}
       </div>
-
     </div>
   );
 }
@@ -166,42 +168,44 @@ const TaskCardDropDown = ({ taskId, deleteTask }: TaskCardDropDownProps) => {
       <div>
         <MenuButton
           className="
-          inline-flex 
-          w-full 
-          justify-center 
-          gap-x-1 
-          rounded-lg 
-          bg-gray-100 
-          px-2 
-          py-1 
-          text-xs 
-          font-medium 
-          text-gray-700 
-          hover:bg-gray-200 
-          hover:text-gray-900
+          inline-flex
+          w-full
+          justify-center
+          gap-x-1
+          rounded-lg
+          bg-[#F4F8FF]
+          px-2
+          py-1
+          text-xs
+          font-medium
+          text-[#3D4F6F]
           transition-all
           duration-200
-          group-hover:bg-blue-100
-          group-hover:text-blue-700
+          hover:bg-[#E8F1FF]
+          hover:text-[#0B57D0]
+          focus-visible:ring-4
+          focus-visible:ring-[#0B57D0]/20
+          group-hover:bg-[#E8F1FF]
+          group-hover:text-[#0B57D0]
         ">
           ⋯
-          <ChevronDownIcon aria-hidden="true" className="-mr-1 size-3 text-gray-400" />
+          <ChevronDownIcon aria-hidden="true" className="-mr-1 size-3 text-[#8A97AB]" />
         </MenuButton>
       </div>
 
       <MenuItems
         transition
-        className="absolute right-0 z-30 mt-2 w-48 origin-top-right rounded-lg bg-white ring-1 shadow-lg ring-black/5 transition focus:outline-hidden data-closed:scale-95 data-closed:transform data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
+        className="absolute right-0 z-30 mt-2 w-48 origin-top-right rounded-lg bg-white shadow-lg ring-1 ring-black/5 transition focus:outline-hidden data-closed:scale-95 data-closed:transform data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
       >
         <div className="py-1">
           <MenuItem>
-            <div className="block px-4 py-2 text-xs sm:text-sm text-gray-700 data-focus:bg-gray-100 data-focus:text-gray-900 data-focus:outline-hidden hover:bg-blue-100 hover:text-blue-700">
+            <div className="block px-4 py-2 text-xs text-[#3D4F6F] hover:bg-[#E8F1FF] hover:text-[#0B57D0] data-focus:bg-[#F7FAFF] data-focus:text-[#0D1B2A] data-focus:outline-hidden sm:text-sm">
               <ModalLink to={`/patient-visit/${taskId}`} className="block w-full">
                 {t('patient.editVisit')}
               </ModalLink>
             </div>
           </MenuItem>
-          <div className="border-t border-gray-100 my-1"></div>
+          <div className="my-1 border-t border-[#E6EEF8]"></div>
           <MenuItem>
             <button
               type="button"
@@ -210,7 +214,7 @@ const TaskCardDropDown = ({ taskId, deleteTask }: TaskCardDropDownProps) => {
                 e.stopPropagation();
                 deleteTask(taskId);
               }}
-              className="block w-full px-4 py-2 text-left text-xs sm:text-sm text-red-600 data-focus:bg-red-50 data-focus:text-red-700 data-focus:outline-hidden hover:bg-red-50 hover:text-red-700 transition-colors duration-200"
+              className="block w-full px-4 py-2 text-left text-xs font-normal text-[#9B2C2C] transition-colors duration-200 hover:bg-[#FDECEC] hover:text-[#9B2C2C] data-focus:bg-[#FDECEC] data-focus:text-[#9B2C2C] data-focus:outline-hidden sm:text-sm"
             >
               <div className="flex items-center gap-2">
                 <TrashIcon />

@@ -202,8 +202,8 @@ function KanbanBoard() {
   }, []);
 
   return (
-    <div className="m-auto gap-2 flex flex-col min-h-screen w-full items-center overflow-x-auto overflow-y-hidden p-6">
-      <div className="w-full">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-[#F4F8FF] px-3 pb-3 pt-2">
+      <div className="w-full shrink-0">
         <FilterBar onFiltersChange={onFilterChange} defaultFilters={FilterPresetToday} />
       </div>
       {dragPickerStep ? (
@@ -229,12 +229,22 @@ function KanbanBoard() {
       ) : null}
       <div
         className="
+        mt-2
         flex
+        min-h-0
         w-full
-        items-center
+        min-w-0
+        flex-1
+        snap-x
+        snap-mandatory
+        items-stretch
+        gap-3
         overflow-x-auto
         overflow-y-hidden
-        
+        pb-1
+        [--col-w:100%]
+        sm:[--col-w:calc((100%-12px)/2)]
+        lg:[--col-w:max(220px,calc((100%-36px)/3.16))]
     "
       >
         <DndContext
@@ -243,8 +253,6 @@ function KanbanBoard() {
           onDragEnd={onDragEnd}
           onDragOver={onDragOver}
         >
-          <div className="m-auto flex gap-4">
-            <div className="flex gap-4">
               <SortableContext items={columnsId}>
                 {columns
                   .sort((a, b) => (
@@ -266,38 +274,44 @@ function KanbanBoard() {
                     )
                   })}
               </SortableContext>
-            </div>
             {isShowAddColumnPanel ? (
               <div className="
-              h-[120px]
-              w-[300px]
-              min-w-[300px]
-              bg-white
-              border-2
-              border-blue-300
-              rounded-lg
-              p-4
-              shadow-lg
               flex
+              h-[120px]
+              w-[var(--col-w,280px)]
+              min-w-[var(--col-w,280px)]
+              shrink-0
+              snap-start
               flex-col
               gap-3
+              self-start
+              rounded-2xl
+              border-2
+              border-[#D7E3F4]
+              bg-white
+              p-4
+              shadow-[0_8px_24px_rgba(13,27,42,0.06)]
             ">
                 <input
                   type="text"
                   value={newColumnName}
                   onChange={(e) => setNewColumnName(e.target.value)}
-                  placeholder="Enter column name..."
+                  placeholder={t('journey.enterColumnName')}
                   className="
+                  h-9
                   w-full
-                  px-3
-                  py-2
+                  rounded-full
                   border
-                  border-gray-300
-                  rounded-lg
-                  focus:outline-none
-                  focus:ring-2
-                  focus:ring-blue-500
-                  focus:border-transparent
+                  border-[#D7E3F4]
+                  bg-white
+                  px-4
+                  text-sm
+                  text-[#0D1B2A]
+                  outline-none
+                  placeholder:text-[#8A97AB]
+                  focus:border-[#0B57D0]
+                  focus:ring-4
+                  focus:ring-[#0B57D0]/15
                 "
                   autoFocus
                   onKeyDown={(e) => {
@@ -310,7 +324,7 @@ function KanbanBoard() {
                 />
 
                 {createColumnError && (
-                  <div className="text-red-600 text-xs sm:text-sm">
+                  <div className="text-xs text-[#9B2C2C] sm:text-sm">
                     {createColumnError}
                   </div>
                 )}
@@ -320,32 +334,36 @@ function KanbanBoard() {
                     onClick={createNewColumn}
                     disabled={isCreatingColumn || !newColumnName.trim()}
                     className="
-                    flex-1
-                    bg-blue-500
-                    text-white
-                    px-4
-                    py-2
-                    rounded-lg
-                    hover:bg-blue-600
-                    disabled:bg-gray-300
-                    disabled:cursor-not-allowed
-                    transition-colors
-                    duration-200
                     flex
+                    h-9
+                    flex-1
                     items-center
                     justify-center
                     gap-2
+                    rounded-full
+                    bg-[#0B57D0]
+                    px-4
+                    text-sm
+                    font-semibold
+                    text-white
+                    transition-colors
+                    duration-200
+                    hover:bg-[#0847B0]
+                    focus-visible:ring-4
+                    focus-visible:ring-[#0B57D0]/25
+                    disabled:cursor-not-allowed
+                    disabled:opacity-50
                   "
                   >
                     {isCreatingColumn ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                        Creating...
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
+                        {t('journey.creatingColumn')}
                       </>
                     ) : (
                       <>
                         <PlusIcon />
-                        Add Column
+                        {t('journey.addColumn')}
                       </>
                     )}
                   </button>
@@ -354,20 +372,25 @@ function KanbanBoard() {
                     onClick={cancelAddColumn}
                     disabled={isCreatingColumn}
                     className="
+                    h-9
+                    rounded-full
+                    bg-white
                     px-4
-                    py-2
-                    border
-                    border-gray-300
-                    text-gray-700
-                    rounded-lg
-                    hover:bg-gray-50
-                    disabled:opacity-50
-                    disabled:cursor-not-allowed
+                    text-sm
+                    font-semibold
+                    text-[#0B57D0]
+                    ring-1
+                    ring-[#D7E3F4]
                     transition-colors
                     duration-200
+                    hover:bg-[#E8F1FF]
+                    focus-visible:ring-4
+                    focus-visible:ring-[#0B57D0]/20
+                    disabled:cursor-not-allowed
+                    disabled:opacity-50
                   "
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </div>
@@ -377,25 +400,33 @@ function KanbanBoard() {
                   ShowAddColumnPanel();
                 }}
                 className="
-        h-[60px]
-        w-[300px]
-        min-w-[300px]
-        cursor-pointer
-        rounded-lg
-        bg-gradient-to-r
-        border-2
-        border-primary-1
-        p-4
-        hover:ring-2
         flex
+        h-[52px]
+        w-[var(--col-w,280px)]
+        min-w-[var(--col-w,280px)]
+        shrink-0
+        snap-start
+        cursor-pointer
+        items-center
         gap-2
+        self-start
+        rounded-2xl
+        border-2
+        border-[#0B57D0]
+        bg-white
+        px-4
+        py-3
+        font-medium
+        text-[#0B57D0]
+        hover:bg-[#E8F1FF]
+        focus-visible:ring-4
+        focus-visible:ring-[#0B57D0]/20
         "
               >
                 <PlusIcon />
-                Add Column
+                {t('journey.addColumn')}
               </button>
             )}
-          </div>
 
           {createPortal(
             <DragOverlay>
@@ -476,7 +507,7 @@ function KanbanBoard() {
 
   async function createNewColumn() {
     if (!newColumnName.trim()) {
-      setCreateColumnError('Column name is required');
+      setCreateColumnError(t('journey.columnNameRequired'));
       return;
     }
 
@@ -502,7 +533,7 @@ function KanbanBoard() {
       setNewColumnName('');
     } catch (error) {
       console.error('Error creating column:', error);
-      setCreateColumnError('Failed to create column. Please try again.');
+      setCreateColumnError(t('journey.createColumnFailed'));
     } finally {
       setIsCreatingColumn(false);
     }

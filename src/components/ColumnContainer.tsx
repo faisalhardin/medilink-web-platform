@@ -2,7 +2,7 @@ import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import TrashIcon from "assets/icons/TrashIcon";
 import { Id } from "../types";
 import { CSS } from "@dnd-kit/utilities";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import PlusIcon from "assets/icons/PlusIcon";
 import TaskCard from "./TaskCard";
 import { JourneyPoint, PatientVisitTask } from "@models/journey";
@@ -26,6 +26,7 @@ import {
   putJourneyPointRooms,
 } from "@requests/servicePoint";
 import LinkSetDialog, { type LinkSetOption } from "@components/LinkSetDialog";
+import { fitRoomPillStyles } from "@utils/fitRoomPills";
 
 interface Props {
   column: JourneyPoint;
@@ -49,6 +50,9 @@ type RoomsLinkDialog =
       loadFailed: boolean;
       error: "cross_board" | "load_failed" | "generic" | null;
     };
+
+const columnShell =
+  "flex h-full min-h-0 w-[var(--col-w,280px)] min-w-[var(--col-w,280px)] max-w-[var(--col-w,280px)] shrink-0 snap-start flex-col overflow-hidden rounded-[20px] border border-[#D7E3F4] bg-white shadow-[0_8px_24px_rgba(13,27,42,0.06)]";
 
 function ColumnContainer({
   column,
@@ -203,18 +207,7 @@ function ColumnContainer({
       <div
         ref={setNodeRef}
         style={style}
-        className="
-      bg-primary-1
-      opacity-40
-      border-2
-      border-pink-500
-      w-[300px]
-      h-[500px]
-      max-h-[500px]
-      rounded-md
-      flex
-      flex-col
-      "
+        className={`${columnShell} border-2 border-pink-500 bg-[#0B57D0] opacity-40`}
       ></div>
     );
   }
@@ -223,114 +216,60 @@ function ColumnContainer({
     <div
       ref={setNodeRef}
       style={style}
-      className="
-      bg-white
-      w-[300px]
-      h-[500px]
-      max-h-[500px]
-      rounded-xl
-      flex
-      flex-col
-      shadow-lg
-      border
-      border-gray-200
-      hover:shadow-xl
-      transition-all
-      duration-300
-      "
+      className={columnShell}
     >
       {/* Column title */}
-      <div
-        {...attributes}
-        {...listeners}
-        
-        className="
-        bg-gradient-to-r
-        from-blue-500
-        to-blue-600
-        text-white
-        text-md
-        h-[60px]
-        cursor-grab
-        rounded-t-xl
-        p-4
-        font-semibold
-        flex
-        items-center
-        justify-between
-        hover:from-blue-600
-        hover:to-blue-700
-        transition-all
-        duration-200
-        shadow-md
-        "
-      >
-        <div className="flex gap-3 items-center">
-          <div
-            className="
-        flex
-        justify-center
-        items-center
-        bg-white
-        bg-opacity-20
-        px-3
-        py-1
-        text-sm
-        font-bold
-        rounded-full
-        min-w-[24px]
-        h-6
-        "
-          >
-            {tasks.length}
+      <div className="relative z-10 flex shrink-0 flex-col gap-1.5 overflow-visible bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] px-2.5 py-2 font-semibold text-white">
+        <div
+          {...attributes}
+          {...listeners}
+          className="flex cursor-grab items-center justify-between gap-2"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-white/20 px-2 text-[13px] font-bold">
+              {tasks.length}
+            </div>
+            {!editMode && (
+              <span onClick={() => {
+                setEditMode(true);
+              }} className="min-w-0 truncate text-sm font-semibold text-white">
+                {column.name}
+              </span>
+            )}
+            {editMode && (
+              <input
+                className="rounded-lg border border-white/30 bg-white/20 px-3 py-1 text-xs font-semibold text-white outline-none transition-all duration-200 placeholder:text-white/70 focus:border-white focus:bg-white focus:text-[#0D1B2A] focus:placeholder:text-[#8A97AB] sm:text-sm"
+                value={editValue}
+                onChange={(e) => setEditValue(e.target.value)}
+                autoFocus
+                placeholder={t("journey.enterColumnName")}
+                onBlur={() => {
+                  setEditMode(false);
+                  if (editValue !== column.name) {
+                    updateColumn(column.id, editValue);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  setEditMode(false);
+                  if (editValue !== column.name) {
+                    updateColumn(column.id, editValue);
+                  }
+                }}
+              />
+            )}
           </div>
-          {!editMode && (
-            <span  onClick={() => {
-              setEditMode(true);
-            }} className="w-full text-white font-semibold text-sm sm:text-base lg:text-lg truncate">
-              {column.name}
-            </span>
-          )}
-          {editMode && (
-            <input
-              className="bg-white bg-opacity-20 text-white placeholder-white placeholder-opacity-70 focus:bg-white focus:text-gray-900 focus:placeholder-gray-500 border border-white border-opacity-30 focus:border-white rounded-lg outline-none px-3 py-1 text-xs sm:text-sm font-semibold transition-all duration-200"
-              value={editValue}
-              onChange={(e) => setEditValue(e.target.value)}
-              autoFocus
-              placeholder="Enter column name..."
-              onBlur={() => {
-                setEditMode(false);
-                if (editValue !== column.name) {
-                  updateColumn(column.id, editValue);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                setEditMode(false);
-                if (editValue !== column.name) {
-                  updateColumn(column.id, editValue);
-                }
-              }}
-            />
-          )}
+          <ColumnActionsMenu
+            columnId={column.id}
+            deleteColumn={deleteColumn}
+            onLinkRooms={() => void openRoomsLink()}
+          />
         </div>
-        <ColumnActionsMenu
-          columnId={column.id}
-          deleteColumn={deleteColumn}
-          onLinkRooms={() => void openRoomsLink()}
-        />
+        <ColumnRoomPills rooms={linkedRooms} />
       </div>
 
-      {linkedRooms.length > 0 && (
-        <div className="flex flex-wrap gap-1 bg-blue-50/80 px-3 py-1.5">
-          {linkedRooms.map((room) => (
-            <LinkedRoomChip key={room.id} name={room.name} />
-          ))}
-        </div>
-      )}
-
       {/* Column task container */}
-      <div className="flex flex-grow flex-col gap-3 p-4 overflow-x-hidden overflow-y-auto bg-gray-50">
+      <div className="flex min-h-0 flex-grow flex-col gap-2.5 overflow-x-hidden overflow-y-auto bg-[#F7FAFF] p-3">
           <SortableContext items={tasksIds} >
             {tasks
               .sort((a: PatientVisitTask, b: PatientVisitTask) => {
@@ -350,34 +289,16 @@ function ColumnContainer({
           </SortableContext>
       </div>
       {column.is_owned && (
-        <div
+        <button
+          type="button"
           onClick={() => {
             createTask(column.id);
           }}
-          className="
-          flex 
-          gap-3 
-          items-center 
-          justify-center
-          border-2 
-          border-dashed 
-          border-gray-300 
-          rounded-lg 
-          p-4 
-          m-4
-          hover:border-blue-400 
-          hover:bg-blue-50 
-          hover:text-blue-600 
-          active:bg-blue-100 
-          cursor-pointer
-          transition-all
-          duration-200
-          group
-          "
+          className="mx-3 mb-3 flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-[#D7E3F4] bg-white px-2.5 py-2 text-[13px] font-medium text-[#3D4F6F] transition-all duration-200 hover:border-[#0B57D0] hover:bg-[#E8F1FF] hover:text-[#0B57D0] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20"
         >
           <PlusIcon />
-          <span className="font-medium text-xs sm:text-sm">Add task</span>
-        </div>
+          <span>{t("journey.addTask")}</span>
+        </button>
       )}
 
       <LinkSetDialog
@@ -415,28 +336,86 @@ function ColumnContainer({
   );
 }
 
-function LinkedRoomChip({ name }: { name: string }) {
-  const [expanded, setExpanded] = useState(false);
+function ColumnRoomPills({ rooms }: { rooms: { id: number; name: string }[] }) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+
+    const apply = () => {
+      const pills = [...row.querySelectorAll<HTMLButtonElement>("[data-room-pill]")];
+      pills.forEach((pill) => {
+        pill.style.flex = "0 0 auto";
+        pill.style.maxWidth = "none";
+      });
+      const styles = fitRoomPillStyles(
+        pills.map((pill) => Math.ceil(pill.getBoundingClientRect().width)),
+        row.clientWidth,
+      );
+      pills.forEach((pill, i) => {
+        const fit = styles[i];
+        if (!fit) return;
+        pill.style.flex = fit.flex;
+        pill.style.maxWidth = fit.maxWidth;
+      });
+    };
+
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [rooms]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!rowRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [open]);
 
   return (
-    <button
-      type="button"
-      title={name}
-      aria-label={name}
-      onClick={(event) => {
-        event.stopPropagation();
-        setExpanded((prev) => !prev);
-      }}
-      onFocus={() => setExpanded(true)}
-      onBlur={() => setExpanded(false)}
-      className={`rounded bg-white/90 px-1.5 py-0.5 text-xs text-blue-800 outline-none ring-blue-400 focus-visible:ring-2 ${
-        expanded
-          ? "max-w-full break-words whitespace-normal"
-          : "shrink-0 max-w-[7rem] truncate whitespace-nowrap"
-      }`}
-    >
-      {name}
-    </button>
+    <div ref={rowRef} className="relative flex h-7 min-w-0 items-center gap-1.5">
+      {rooms.map((room) => (
+        <button
+          key={room.id}
+          type="button"
+          data-room-pill=""
+          title={room.name}
+          aria-label={room.name}
+          aria-expanded={open}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpen((prev) => !prev);
+          }}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+          }}
+          className="h-7 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-full bg-white/15 px-2.5 text-xs font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+        >
+          {room.name}
+        </button>
+      ))}
+      {open && rooms.length > 0 ? (
+        <div
+          role="dialog"
+          aria-label={t("journey.linkedRooms")}
+          className="absolute left-0 right-0 top-[calc(100%-4px)] z-20 flex flex-col gap-1 rounded-xl bg-[#1D4ED8] p-2 shadow-[0_10px_24px_rgba(13,27,42,0.2)]"
+        >
+          {rooms.map((room) => (
+            <span
+              key={room.id}
+              className="rounded-lg bg-white/15 px-2 py-1.5 text-xs font-semibold [overflow-wrap:anywhere]"
+            >
+              {room.name}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -457,8 +436,8 @@ const ColumnActionsMenu = ({
     <Menu as="div" className="relative inline-block text-left">
       <div>
         <MenuButton
-          title="List actions"
-          aria-label="List actions"
+          title={t("journey.listActions")}
+          aria-label={t("journey.listActions")}
           onClick={(e) => {
             e.stopPropagation();
           }}
@@ -466,24 +445,24 @@ const ColumnActionsMenu = ({
             e.stopPropagation();
           }}
           className="
+            z-5
             inline-flex
             items-center
             justify-center
-            text-white
-            text-opacity-70
-            hover:text-white
-            hover:bg-white
-            hover:bg-opacity-20
             rounded-lg
             px-2
             py-1
             text-lg
             leading-none
+            text-white
+            text-opacity-70
             transition-all
             duration-200
-            hover:scale-105
-            active:scale-95
-            z-5
+            hover:bg-white
+            hover:bg-opacity-20
+            hover:text-white
+            focus-visible:ring-2
+            focus-visible:ring-white/80
           "
         >
           ⋯
@@ -492,7 +471,7 @@ const ColumnActionsMenu = ({
 
       <MenuItems
         transition
-        className="absolute right-0 z-30 mt-2 w-48 origin-top-right rounded-lg bg-white ring-1 shadow-lg ring-black/5 transition focus:outline-hidden data-closed:scale-95 data-closed:transform data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
+        className="absolute right-0 z-30 mt-2 w-48 origin-top-right rounded-lg bg-white shadow-lg ring-1 ring-black/5 transition focus:outline-hidden data-closed:scale-95 data-closed:transform data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
       >
         <div className="py-1">
           {canLinkRooms && (
@@ -504,7 +483,7 @@ const ColumnActionsMenu = ({
                   e.stopPropagation();
                   onLinkRooms();
                 }}
-                className="block w-full px-4 py-2 text-left text-xs sm:text-sm font-normal text-gray-700 data-focus:bg-gray-50 data-focus:outline-hidden hover:bg-gray-50"
+                className="block w-full px-4 py-2 text-left text-xs font-normal text-[#3D4F6F] hover:bg-[#F7FAFF] data-focus:bg-[#F7FAFF] data-focus:outline-hidden sm:text-sm"
               >
                 {t("journey.linkRooms")}
               </button>
@@ -518,7 +497,7 @@ const ColumnActionsMenu = ({
                 e.stopPropagation();
                 deleteColumn(columnId);
               }}
-              className="block w-full px-4 py-2 text-left text-xs sm:text-sm font-normal text-red-600 data-focus:bg-red-50 data-focus:text-red-700 data-focus:outline-hidden hover:bg-red-50 hover:text-red-700 transition-colors duration-200"
+              className="block w-full px-4 py-2 text-left text-xs font-normal text-[#9B2C2C] transition-colors duration-200 hover:bg-[#FDECEC] hover:text-[#9B2C2C] data-focus:bg-[#FDECEC] data-focus:text-[#9B2C2C] data-focus:outline-hidden sm:text-sm"
             >
               <div className="flex items-center gap-2">
                 <TrashIcon />
