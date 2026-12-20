@@ -256,14 +256,11 @@ export function FilterBar({ onFiltersChange, defaultFilters }: FilterBarProps) {
     setOpenDropdown(null);
   };
 
-  const removeFilter = (key: string) => {
-    const newFilters = { ...activeFilters };
-    delete newFilters[key];
-    setActiveFilters(newFilters);
-    onFiltersChange?.(newFilters);
-  };
-
   const clearAllFilters = () => {
+    if (defaultFilters) {
+      handleTimePresetSelect(defaultFilters as TimePreset);
+      return;
+    }
     setActiveFilters({});
     onFiltersChange?.({});
   };
@@ -475,143 +472,109 @@ export function FilterBar({ onFiltersChange, defaultFilters }: FilterBarProps) {
     return value;
   };
 
+  const selectedRangeLabel =
+    (activeFilters.timeRange && formatFilterValue('timeRange', activeFilters.timeRange)) ||
+    t('filter.timeRange');
+
   return (
-    <div ref={filterBarRef} className="w-full bg-white border border-gray-200 rounded-lg shadow-sm">
-      {/* Main Filter Bar */}
-      <div className="flex items-center justify-between p-4">
-        <div className="flex items-center space-x-3">
-          {/* Filter Icon */}
-          <div className="flex items-center text-gray-500">
-            <FunnelIcon className="h-5 w-5 mr-2" />
-            <span className="text-xs sm:text-sm font-medium">Filters</span>
-          </div>
+    <div ref={filterBarRef} className="relative w-full min-w-0 rounded-xl border border-[#D7E3F4] bg-white">
+      <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {filterConfigs.map((config) => (
+            <div key={config.key} className="relative min-w-0">
+              <button
+                type="button"
+                onClick={() => toggleDropdown(config.key)}
+                aria-expanded={openDropdown === config.key}
+                aria-haspopup="listbox"
+                className={`
+                  inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[13px] font-semibold transition-all duration-200
+                  focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20
+                  ${activeFilters[config.key]
+                    ? 'border-[#D7E3F4] bg-[#E8F1FF] text-[#0B57D0]'
+                    : 'border-[#D7E3F4] bg-white text-[#3D4F6F] hover:bg-[#F7FAFF]'
+                  }
+                  ${openDropdown === config.key ? 'border-[#0B57D0]' : ''}
+                `}
+              >
+                <FunnelIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{selectedRangeLabel}</span>
+                <ChevronDownIcon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                  openDropdown === config.key ? 'rotate-180' : ''
+                }`} />
+              </button>
 
-          {/* Filter Dropdowns */}
-          <div className="flex items-center space-x-2">
-            {filterConfigs.map((config) => (
-              <div key={config.key} className="relative">
-                <button
-                  onClick={() => toggleDropdown(config.key)}
-                  className={`
-                    flex items-center px-3 py-2 text-xs sm:text-sm font-medium rounded-md border transition-all duration-200
-                    ${activeFilters[config.key] 
-                      ? 'bg-blue-50 border-blue-200 text-blue-700' 
-                      : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300'
-                    }
-                  `}
-                >
-                  <span className="mr-2">{config.icon}</span>
-                  {config.label}
-                  <ChevronDownIcon className={`ml-2 h-4 w-4 transition-transform duration-200 ${
-                    openDropdown === config.key ? 'rotate-180' : ''
-                  }`} />
-                </button>
-
-                {/* Dropdown Menu */}
-                {openDropdown === config.key && (
-                  <div className="fixed sm:absolute inset-0 sm:top-full sm:left-0 sm:mt-1 sm:w-96 sm:inset-auto bg-white border border-gray-200 shadow-lg z-50 sm:rounded-lg">
-                    {/* Close button for mobile */}
-                    <div className="flex justify-end p-4 pb-0 sm:hidden">
-                      <button
-                        onClick={() => toggleDropdown(config.key)}
-                        className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-                        aria-label="Close"
-                      >
-                        <XMarkIcon className="h-5 w-5 text-gray-500" />
-                      </button>
-                    </div>
-                    <div className="p-4 sm:p-4">
-                      {config.type === 'timeRange' ? (
-                        <div className="space-y-4">
-                          {/* Calendar Component */}
-                          <CalendarComponent />
-                          
-                          {/* Quick preset shortcuts */}
-                          <div className="pt-3 border-t border-gray-100">
-                            <div className="text-xs text-gray-500 mb-2">Quick Select:</div>
-                            <div className="flex flex-wrap gap-1">
-                              {timePresets.map((preset) => (
-                                <button
-                                  key={preset.value}
-                                  onClick={() => handleTimePresetSelect(preset)}
-                                  className="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
-                                >
-                                  {preset.label}
-                                </button>
-                              ))}
-                            </div>
+              {openDropdown === config.key && (
+                <div className="fixed inset-0 z-50 overflow-y-auto bg-white sm:absolute sm:inset-auto sm:left-0 sm:top-full sm:mt-1.5 sm:w-96 sm:rounded-xl sm:border sm:border-[#D7E3F4] sm:shadow-[0_12px_28px_rgba(13,27,42,0.14)]">
+                  <div className="flex justify-end p-4 pb-0 sm:hidden">
+                    <button
+                      type="button"
+                      onClick={() => toggleDropdown(config.key)}
+                      className="rounded-full p-2 transition-colors hover:bg-[#F7FAFF] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20"
+                      aria-label={t('common.close')}
+                    >
+                      <XMarkIcon className="h-5 w-5 text-[#5C6B80]" />
+                    </button>
+                  </div>
+                  <div className="p-4">
+                    {config.type === 'timeRange' ? (
+                      <div className="space-y-4">
+                        <CalendarComponent />
+                        <div className="border-t border-[#E6EEF8] pt-3">
+                          <div className="mb-2 text-xs text-[#5C6B80]">{t('filter.quickSelect')}</div>
+                          <div className="flex flex-wrap gap-1">
+                            {timePresets.map((preset) => (
+                              <button
+                                key={preset.value}
+                                type="button"
+                                onClick={() => handleTimePresetSelect(preset)}
+                                className={`rounded-full px-2 py-1 text-xs transition-colors focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20 ${
+                                  activeFilters.timeRange?.preset === preset.value
+                                    ? 'bg-[#E8F1FF] font-semibold text-[#0B57D0]'
+                                    : 'bg-[#F4F8FF] text-[#3D4F6F] hover:bg-[#E8F1FF]'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
                           </div>
                         </div>
-                      ) : (
-                        /* Regular select options */
-                        <div className="space-y-1">
-                          {config.options?.map((option) => (
-                            <button
-                              key={option.value}
-                              onClick={() => handleFilterChange(config.key, option.value)}
-                              className={`
-                                w-full text-left px-3 py-2 text-xs sm:text-sm rounded-md transition-colors duration-150
-                                ${activeFilters[config.key] === option.value
-                                  ? 'bg-blue-50 text-blue-700'
-                                  : 'text-gray-700 hover:bg-gray-50'
-                                }
-                              `}
-                            >
-                              {option.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        {config.options?.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            onClick={() => handleFilterChange(config.key, option.value)}
+                            className={`
+                              w-full rounded-md px-3 py-2 text-left text-xs transition-colors duration-150 sm:text-sm
+                              ${activeFilters[config.key] === option.value
+                                ? 'bg-[#E8F1FF] text-[#0B57D0]'
+                                : 'text-[#3D4F6F] hover:bg-[#F7FAFF]'
+                              }
+                            `}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Clear All Button */}
-        {Object.keys(activeFilters).length > 0 && (
-          <button
-            onClick={clearAllFilters}
-            className="flex items-center px-3 py-2 text-xs sm:text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded-md transition-colors duration-150"
-          >
-            <XMarkIcon className="h-4 w-4 mr-1" />
-            Clear all
-          </button>
-        )}
-      </div>
-
-      {/* Active Filters Display */}
-      {Object.keys(activeFilters).length > 0 && (
-        <div className="border-t border-gray-200 px-4 py-3 bg-gray-50">
-          <div className="flex items-center space-x-2 flex-wrap">
-            <span className="text-xs font-medium text-gray-500 mr-2">Active filters:</span>
-            {Object.entries(activeFilters).map(([key, value]) => {
-              const config = filterConfigs.find(c => c.key === key);
-              const displayValue = formatFilterValue(key, value);
-              
-              return (
-                <div
-                  key={key}
-                  className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
-                >
-                  <span className="mr-1">{config?.icon}</span>
-                  <span className="mr-2">
-                    {config?.label}: {displayValue}
-                  </span>
-                  <button
-                    onClick={() => removeFilter(key)}
-                    className="ml-1 hover:text-blue-600"
-                  >
-                    <XMarkIcon className="h-3 w-3" />
-                  </button>
                 </div>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          ))}
         </div>
-      )}
+
+        <button
+          type="button"
+          onClick={clearAllFilters}
+          className="inline-flex min-h-8 shrink-0 items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-[#3D4F6F] transition-colors duration-150 hover:bg-[#F7FAFF] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20"
+        >
+          {t('filter.clear')}
+        </button>
+      </div>
     </div>
   );
 }

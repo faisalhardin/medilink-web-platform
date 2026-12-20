@@ -508,10 +508,20 @@
     "moveSuccess": "Visit moved",
     "moveFailed": "Failed to move visit",
     "earlierNotes": "Earlier notes",
-    "earlierNotesEmpty": "No earlier notes"
+    "earlierNotesEmpty": "No earlier notes",
+    "addTask": "Add task",
+    "addColumn": "Add Column",
+    "enterColumnName": "Enter column name...",
+    "creatingColumn": "Creating...",
+    "columnNameRequired": "Column name is required",
+    "createColumnFailed": "Failed to create column. Please try again.",
+    "listActions": "List actions",
+    "linkedRooms": "Linked rooms"
   },
   "filter": {
     "timeRange": "Time Range",
+    "clear": "Clear",
+    "quickSelect": "Quick Select:",
     "today": "Today",
     "yesterday": "Yesterday",
     "lastHour": "Last hour",
