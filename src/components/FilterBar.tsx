@@ -80,13 +80,6 @@ export function FilterBar({ onFiltersChange, defaultFilters }: FilterBarProps) {
 
   const timePresets: TimePreset[] = [
     {
-      label: t('filter.lastHour'),
-      value: 'last_hour',
-      icon: '🕐',
-      startDate: () => new Date(Date.now() - 60 * 60 * 1000),
-      endDate: () => new Date()
-    },
-    {
       label: t('filter.today'),
       value: 'today',
       icon: '📅',
