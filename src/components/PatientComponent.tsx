@@ -1235,18 +1235,9 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                                         }`}
                                                         aria-hidden="true"
                                                     />
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <h5 className="text-sm font-semibold text-[#0D1B2A]">
-                                                            {journeyPoint.name_mst_journey_point}
-                                                        </h5>
-                                                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium ${
-                                                            getStatusText(journeyPoint) === t('journey.inProgress')
-                                                                ? 'bg-[#E8F1FF] text-[#0B57D0]'
-                                                                : 'bg-[#F3F6FB] text-[#3D4F6F]'
-                                                        }`}>
-                                                            {getStatusText(journeyPoint)}
-                                                        </span>
-                                                    </div>
+                                                    <h5 className="text-sm font-semibold text-[#0D1B2A]">
+                                                        {journeyPoint.name_mst_journey_point}
+                                                    </h5>
                                                     <p className="mt-0.5 text-[12px] text-[#5C6B80]">
                                                         {[formatCarePathTime(journeyPoint?.create_time || ''), journeyPointRoomLabel(journeyPoint.service_point_id)]
                                                             .filter(Boolean)
