@@ -804,6 +804,14 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     };
 
+    // The date is added only when it differs from the visit's start date.
+    const formatCarePathTime = (dateString: string): string => {
+        const time = formatTime(dateString);
+        if (!time || !visitDetail) return time;
+        const sameDay = new Date(dateString).toDateString() === new Date(visitDetail.create_time).toDateString();
+        return sameDay ? time : `${formatDate(dateString)}, ${time}`;
+    };
+
     const journeyPointRoomLabel = (roomId?: number): string => {
         const currentRoomId = visitDetail?.service_point_id;
         const currentRoomName = visitDetail ? visitCurrentRoomName(visitDetail) : '';
@@ -1052,13 +1060,13 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                                 {visitWall.diagnoses.map((row) => (
                                                     <span
                                                         key={row.id ?? `diag-${row.rank}-${row.icd10_code}`}
-                                                        className={`inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-[12px] font-medium ${
+                                                        className={`inline-flex max-w-full items-center rounded-xl px-2.5 py-1 text-[12px] font-medium ${
                                                             row.type === 'primary'
                                                                 ? 'bg-[#E8F1FF] text-[#0B57D0]'
                                                                 : 'bg-[#F3F6FB] text-[#3D4F6F]'
                                                         }`}
                                                     >
-                                                        <span className="truncate">
+                                                        <span className="min-w-0 break-words">
                                                             {row.icd10_code}
                                                             {row.icd10_display ? ` ${row.icd10_display}` : ''}
                                                         </span>
@@ -1246,7 +1254,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                                         </span>
                                                     </div>
                                                     <p className="mt-0.5 text-[12px] text-[#5C6B80]">
-                                                        {[formatTime(journeyPoint?.create_time || ''), journeyPointRoomLabel(journeyPoint.service_point_id)]
+                                                        {[formatCarePathTime(journeyPoint?.create_time || ''), journeyPointRoomLabel(journeyPoint.service_point_id)]
                                                             .filter(Boolean)
                                                             .join(' · ')}
                                                     </p>
