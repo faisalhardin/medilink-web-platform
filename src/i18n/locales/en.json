@@ -137,7 +137,6 @@
     "procedure": "Procedure",
     "noVisitOverviewYet": "This visit has no journey points, anamnesa, diagnoses, procedures, or ordered products recorded.",
     "noNotesAvailable": "No notes available",
-    "visitStarted": "Started {{time}}",
     "chiefComplaint": "Chief complaint",
     "secondaryComplaint": "Secondary / additional",
     "historyOfIllness": "History of illness",

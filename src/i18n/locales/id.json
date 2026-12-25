@@ -136,7 +136,6 @@
     "procedure": "Prosedur",
     "noVisitOverviewYet": "Kunjungan ini belum memiliki titik perjalanan, anamnesa, diagnosis, prosedur, atau produk tercatat.",
     "noNotesAvailable": "Tidak ada catatan tersedia",
-    "visitStarted": "Dimulai {{time}}",
     "chiefComplaint": "Keluhan utama",
     "secondaryComplaint": "Keluhan tambahan",
     "historyOfIllness": "Riwayat penyakit",

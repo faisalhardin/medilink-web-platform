@@ -1001,12 +1001,6 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
             )}
             {!isLoadingDetail && visitDetail && visitDetail.id === activeTab && visitWall && isInDrawer && (
                 <div className="space-y-3">
-                    <p className="text-[13px] text-[#5C6B80]">
-                        <span className="font-medium text-[#0D1B2A]">Visit #{visitDetail.id}</span>
-                        <span className="mx-2 text-[#C5D0E0]">·</span>
-                        <span>{t('patient.visitStarted', { time: formatDateTime(visitDetail.create_time) })}</span>
-                    </p>
-
                     {!visitWall.hasVisitWallContent ? (
                         <div className="rounded-2xl border border-dashed border-[#D7E3F4] px-6 py-16 text-center text-[15px] text-[#5C6B80]">
                             {t('patient.noVisitOverviewYet')}
