@@ -8,7 +8,7 @@ import { GetPatientParam, GetPatientVisitDetailedResponse, Patient, Patient as P
 import { procedureCategoryLabel } from "@models/procedure";
 import { EditorComponent } from "./EditorComponent";
 import { isValidIndonesianNIK, isValidIndonesianPhone, normalizeIndonesianPhone } from "@utils/common";
-import { noteHasContent } from "@utils/noteContent";
+import { noteHasContent, notesForEditor } from "@utils/noteContent";
 import { resolveRoomName, visitCurrentRoomName } from "@utils/noteRoomLabel";
 import { listServicePoints } from "@requests/servicePoint";
 import HorizontalScroll from "./HorizontalScroll";
@@ -717,10 +717,8 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
             return;
         }
         let cancelled = false;
-        listServicePoints(
-            visitDetail.board_id ? { board_id: visitDetail.board_id } : undefined,
-            { skipErrorReport: true },
-        )
+        // Archived rooms still label old notes, same as the visit page.
+        listServicePoints({ include_archived: true }, { skipErrorReport: true })
             .then((rooms) => {
                 if (cancelled) return;
                 const next: Record<number, string> = {};
@@ -1224,6 +1222,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                     <ol className="relative ml-2 space-y-0 border-l-2 border-[#E6EEF8] pl-5">
                                         {visitDetail.patient_journeypoints?.map((journeyPoint, index) => {
                                             const hasNote = noteHasContent(journeyPoint.notes);
+                                            const preparedNote = notesForEditor(journeyPoint.notes);
                                             return (
                                                 <li key={journeyPoint.id ?? `jp-${journeyPoint.journey_point_id}-${index}`} className="relative pb-5 last:pb-0">
                                                     <span
@@ -1253,13 +1252,22 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                                     </p>
                                                     {hasNote ? (
                                                         <div className="mt-2 overflow-y-auto rounded-2xl border border-[#D7E3F4] bg-white px-3 py-2.5">
-                                                            <EditorComponent
-                                                                id={`drawer-editor-${journeyPoint.id}`}
-                                                                data={journeyPoint.notes}
-                                                                onChange={() => {}}
-                                                                placeHolder=""
-                                                                readOnly={true}
-                                                            />
+                                                            {preparedNote.mode === 'unsupported' ? (
+                                                                <div className="space-y-2 py-1">
+                                                                    <p className="text-[13px] text-[#5C6B80]">{t('patient.noteUnsupportedFormat')}</p>
+                                                                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F5F8FC] p-2 text-[12px] text-[#0D1B2A]">
+                                                                        {preparedNote.preview}
+                                                                    </pre>
+                                                                </div>
+                                                            ) : (
+                                                                <EditorComponent
+                                                                    id={`drawer-editor-${journeyPoint.id}`}
+                                                                    data={preparedNote.data}
+                                                                    onChange={() => {}}
+                                                                    placeHolder=""
+                                                                    readOnly={true}
+                                                                />
+                                                            )}
                                                         </div>
                                                     ) : (
                                                         <p className="mt-1 text-[13px] italic text-[#5C6B80]">
