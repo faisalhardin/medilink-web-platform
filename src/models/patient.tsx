@@ -122,6 +122,8 @@ export interface PatientVisitDetail {
   journey_point_id: string;
   notes: Record<string, any>;
   service_point_id?: number;
+  /** Room name for this note from the visit detail API (faisalhardin/medilink#91). Stays optional. */
+  service_point_name?: string;
   contributors?: string;
   create_time?: string;
 }

@@ -126,7 +126,7 @@
     "noteUnsupportedFormat": "Catatan ini memakai format yang tidak didukung dan tidak dapat diedit di sini.",
     "noteTakenInRoom": "Diambil di {{name}}",
     "noteRoomUnknown": "Ruangan tidak tercatat",
-    "noteRoomFallback": "Ruangan {{id}}",
+    "noteRoomUnnamed": "Ruangan tidak diketahui",
     "loadingVisitDetails": "Memuat detail kunjungan...",
     "loadVisitDetailsFailed": "Gagal memuat detail kunjungan.",
     "noteArrived": "Tiba",

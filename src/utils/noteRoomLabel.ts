@@ -101,14 +101,24 @@ export function groupNotesByRoom<T extends { service_point_id?: number }>(notes:
   return groups;
 }
 
+/**
+ * Display name for a note's room: the name stored on the note, then the visit's current
+ * room when the ids match, then the room list. A blank name counts as missing, and the
+ * result is trimmed. No room id means no name.
+ */
 export function resolveRoomName(
+  noteRoomName: string | undefined | null,
   roomId: number | undefined,
   roomNames: Record<number, string>,
   currentRoomId: number | undefined,
   currentRoomName: string,
 ): string | undefined {
   if (!roomId) return undefined;
-  if (roomNames[roomId]) return roomNames[roomId];
-  if (currentRoomId === roomId && currentRoomName) return currentRoomName;
-  return undefined;
+  const fromNote = noteRoomName?.trim();
+  if (fromNote) return fromNote;
+  if (currentRoomId === roomId) {
+    const fromVisit = currentRoomName?.trim();
+    if (fromVisit) return fromVisit;
+  }
+  return roomNames[roomId]?.trim() || undefined;
 }

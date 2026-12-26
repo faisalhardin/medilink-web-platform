@@ -18,16 +18,46 @@ describe('noteRoomId', () => {
 });
 
 describe('resolveRoomName', () => {
-  it('prefers the looked-up room name', () => {
-    expect(resolveRoomName(4, { 4: 'Poli Umum' }, 9, 'Kasir')).toBe('Poli Umum');
+  it('prefers the name stored on the note over the room list', () => {
+    expect(resolveRoomName('Poli Gigi', 4, { 4: 'Poli Umum' }, 9, 'Kasir')).toBe('Poli Gigi');
+  });
+
+  it('uses the note name even when the room list does not hold that id (archived room, non-admin)', () => {
+    expect(resolveRoomName('Poli Lama', 4, {}, 9, 'Kasir')).toBe('Poli Lama');
+  });
+
+  it('trims the resolved name', () => {
+    expect(resolveRoomName('  Poli Gigi  ', 4, {}, 9, 'Kasir')).toBe('Poli Gigi');
+    expect(resolveRoomName(undefined, 4, { 4: ' Poli Umum ' }, 9, 'Kasir')).toBe('Poli Umum');
+  });
+
+  it('falls through to the next source for a missing, empty or whitespace-only note name', () => {
+    expect(resolveRoomName(undefined, 4, { 4: 'Poli Umum' }, 9, 'Kasir')).toBe('Poli Umum');
+    expect(resolveRoomName(null, 4, { 4: 'Poli Umum' }, 9, 'Kasir')).toBe('Poli Umum');
+    expect(resolveRoomName('', 4, { 4: 'Poli Umum' }, 9, 'Kasir')).toBe('Poli Umum');
+    expect(resolveRoomName('   ', 4, { 4: 'Poli Umum' }, 9, 'Kasir')).toBe('Poli Umum');
   });
 
   it('falls back to the current visit room name when ids match', () => {
-    expect(resolveRoomName(9, {}, 9, 'Kasir')).toBe('Kasir');
+    expect(resolveRoomName(undefined, 9, {}, 9, 'Kasir')).toBe('Kasir');
   });
 
   it('does not reuse the current room name for a different room', () => {
-    expect(resolveRoomName(4, {}, 9, 'Kasir')).toBeUndefined();
+    expect(resolveRoomName(undefined, 4, {}, 9, 'Kasir')).toBeUndefined();
+  });
+
+  it('uses the room list for an id that differs from the current room', () => {
+    expect(resolveRoomName(undefined, 4, { 4: 'Poli Umum' }, 9, 'Kasir')).toBe('Poli Umum');
+  });
+
+  it('resolves to nothing when no source holds the id', () => {
+    expect(resolveRoomName(undefined, 4, { 7: 'Poli Umum' }, 9, 'Kasir')).toBeUndefined();
+    expect(resolveRoomName(undefined, 5, { 7: 'Poli Umum' }, 9, 'Kasir')).toBeUndefined();
+  });
+
+  it('resolves to nothing for a note with no room id', () => {
+    expect(resolveRoomName('Poli Gigi', undefined, { 4: 'Poli Umum' }, 9, 'Kasir')).toBeUndefined();
+    expect(resolveRoomName(undefined, noteRoomId(undefined, 9, false), {}, 9, 'Kasir')).toBeUndefined();
   });
 });
 
