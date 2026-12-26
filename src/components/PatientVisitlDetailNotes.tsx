@@ -356,24 +356,24 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         : sortNotesNewestFirst(tabNotes);
     const currentRoomKey = noteRoomKey(noteRoomId(activeEditorNote?.service_point_id, patientVisit.service_point_id, !activeEditorNote));
 
-    const roomTabLabel = (storedRoomId: number | undefined, useCurrentWhenMissing: boolean) => {
+    const roomTabLabel = (storedRoomId: number | undefined, storedRoomName: string | undefined, useCurrentWhenMissing: boolean) => {
         const id = noteRoomId(storedRoomId, patientVisit.service_point_id, useCurrentWhenMissing);
-        const name = resolveRoomName(id, roomNames, patientVisit.service_point_id, currentRoomName);
+        const name = resolveRoomName(storedRoomName, id, roomNames, patientVisit.service_point_id, currentRoomName);
         if (name) return name;
-        if (id) return t('patient.noteRoomFallback', { id });
+        if (id) return t('patient.noteRoomUnnamed');
         return t('patient.noteRoomUnknown');
     };
 
-    const arrivalRoomName = (storedRoomId: number | undefined, useCurrentWhenMissing: boolean) =>
-        roomTabLabel(storedRoomId, useCurrentWhenMissing);
+    const arrivalRoomName = (storedRoomId: number | undefined, storedRoomName: string | undefined, useCurrentWhenMissing: boolean) =>
+        roomTabLabel(storedRoomId, storedRoomName, useCurrentWhenMissing);
 
-    const roomLabel = (storedRoomId: number | undefined, useCurrentWhenMissing: boolean) => {
+    const roomLabel = (storedRoomId: number | undefined, storedRoomName: string | undefined, useCurrentWhenMissing: boolean) => {
         const id = noteRoomId(storedRoomId, patientVisit.service_point_id, useCurrentWhenMissing);
-        const name = resolveRoomName(id, roomNames, patientVisit.service_point_id, currentRoomName);
+        const name = resolveRoomName(storedRoomName, id, roomNames, patientVisit.service_point_id, currentRoomName);
         const label = name
             ? t('patient.noteTakenInRoom', { name })
             : id
-                ? t('patient.noteRoomFallback', { id })
+                ? t('patient.noteRoomUnnamed')
                 : t('patient.noteRoomUnknown');
         if (!name && !id && !roomsReady) return null;
         return (
@@ -393,13 +393,13 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                     <ArrivalRow
                         key={note.id ?? `empty-${index}`}
                         time={note.create_time ? formatDateTimeHHmm(note.create_time) : undefined}
-                        room={arrivalRoomName(note.service_point_id, false)}
+                        room={arrivalRoomName(note.service_point_id, note.service_point_name, false)}
                     />
                 ))}
                 {filledNotes.length > 0 ? (
                     <NoteCard header={(
                         <>
-                            {roomLabel(filledNotes[0]?.service_point_id, false)}
+                            {roomLabel(filledNotes[0]?.service_point_id, filledNotes[0]?.service_point_name, false)}
                             {filledNotes[0]?.create_time ? (
                                 <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(filledNotes[0].create_time)}</p>
                             ) : null}
@@ -437,14 +437,14 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
     if (showCurrentEditor) {
         roomTabs.push({
             id: currentRoomKey,
-            label: roomTabLabel(activeEditorNote?.service_point_id, !activeEditorNote),
+            label: roomTabLabel(activeEditorNote?.service_point_id, activeEditorNote?.service_point_name, !activeEditorNote),
         });
     }
     if (canEditNotes) {
         for (const group of listedGroups) {
             const id = noteRoomKey(group[0]?.service_point_id);
             if (!roomTabs.some((tab) => tab.id === id)) {
-                roomTabs.push({ id, label: roomTabLabel(group[0]?.service_point_id, false) });
+                roomTabs.push({ id, label: roomTabLabel(group[0]?.service_point_id, group[0]?.service_point_name, false) });
             }
         }
     }
@@ -515,7 +515,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                         {showCurrentArrival && !conflictDraft ? (
                             <ArrivalRow
                                 time={activeEditorNote?.create_time ? formatDateTimeHHmm(activeEditorNote.create_time) : undefined}
-                                room={arrivalRoomName(activeEditorNote?.service_point_id, !activeEditorNote)}
+                                room={arrivalRoomName(activeEditorNote?.service_point_id, activeEditorNote?.service_point_name, !activeEditorNote)}
                                 onAddNote={() => setWritingNote(true)}
                             />
                         ) : (
@@ -523,7 +523,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                 current
                                 header={(
                                     <>
-                                        {roomLabel(activeEditorNote?.service_point_id, !activeEditorNote)}
+                                        {roomLabel(activeEditorNote?.service_point_id, activeEditorNote?.service_point_name, !activeEditorNote)}
                                         {activeEditorNote?.create_time ? (
                                             <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(activeEditorNote.create_time)}</p>
                                         ) : null}
@@ -570,7 +570,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     <ArrivalRow
                                         key={note.id ?? `empty-${index}`}
                                         time={note.create_time ? formatDateTimeHHmm(note.create_time) : undefined}
-                                        room={arrivalRoomName(note.service_point_id, false)}
+                                        room={arrivalRoomName(note.service_point_id, note.service_point_name, false)}
                                     />
                                 );
                             }
@@ -580,7 +580,7 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
                                     key={note.id ?? index}
                                     header={(
                                         <>
-                                            {roomLabel(note.service_point_id, false)}
+                                            {roomLabel(note.service_point_id, note.service_point_name, false)}
                                             {note.create_time ? (
                                                 <p className="text-[13px] text-[#5C6B80]">{formatDateTimeHHmm(note.create_time)}</p>
                                             ) : null}

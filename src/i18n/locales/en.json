@@ -127,7 +127,7 @@
     "noteUnsupportedFormat": "This note uses an unsupported format and cannot be edited here.",
     "noteTakenInRoom": "Taken in {{name}}",
     "noteRoomUnknown": "No room recorded",
-    "noteRoomFallback": "Room {{id}}",
+    "noteRoomUnnamed": "Room unknown",
     "loadingVisitDetails": "Loading visit details...",
     "loadVisitDetailsFailed": "Could not load visit details.",
     "noteArrived": "Arrived",

@@ -98,6 +98,18 @@ export const formatDate = (dateString: string): string => {
   });
 }
 
+/** Short date in the UI language; `formatDate` above stays en-US for its existing callers. */
+export const formatDateForLanguage = (dateString: string, language: string): string => {
+  const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return '';
+  const locale = language?.startsWith('id') ? 'id-ID' : 'en-US';
+  return date.toLocaleDateString(locale, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+  });
+}
+
 // Helper function to format date
 export const formatDateTimeHHmm = (dateString: string): string => {
   const date = new Date(dateString);
