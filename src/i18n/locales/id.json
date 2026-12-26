@@ -127,6 +127,8 @@
     "noteTakenInRoom": "Diambil di {{name}}",
     "noteRoomUnknown": "Ruangan tidak tercatat",
     "noteRoomFallback": "Ruangan {{id}}",
+    "loadingVisitDetails": "Memuat detail kunjungan...",
+    "loadVisitDetailsFailed": "Gagal memuat detail kunjungan.",
     "noteArrived": "Tiba",
     "addNote": "Tambah catatan",
     "noNotesRecorded": "Tidak ada catatan",

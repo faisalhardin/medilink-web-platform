@@ -586,7 +586,7 @@ export function PatientListComponent({ onPatientSelect, isInDrawer = false }: Pa
 }
 
 export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, isInDrawer }: PatientVisitsComponentProps) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [patientVisits, setPatientVisits] = useState<PatientVisit[]>([]);
     const [visitDetail, setVisitDetail] = useState<GetPatientVisitDetailedResponse | null>(null);
     const [internalPatient, setPatient] = useState<Patient | null>(patient || null);
@@ -801,7 +801,8 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
     const formatTime = (dateString: string): string => {
         const date = new Date(dateString);
         if (Number.isNaN(date.getTime())) return '';
-        return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const locale = i18n.language.startsWith('id') ? 'id-ID' : 'en-US';
+        return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     };
 
     // The date is added only when it differs from the visit's start date.
@@ -994,7 +995,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                             </svg>
-                            <span className={isInDrawer ? 'text-[13px] text-[#5C6B80]' : 'text-gray-600'}>Loading visit details...</span>
+                            <span className={isInDrawer ? 'text-[13px] text-[#5C6B80]' : 'text-gray-600'}>{t('patient.loadingVisitDetails')}</span>
                         </div>
                     </div>
                 </div>
@@ -1688,7 +1689,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                     ? 'overflow-hidden rounded-2xl border border-[#D7E3F4] bg-white'
                     : 'bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden'}>
                     <div className={`px-6 py-12 text-center text-sm ${isInDrawer ? 'text-[#5C6B80]' : 'text-gray-500'}`}>
-                        Could not load visit details.
+                        {t('patient.loadVisitDetailsFailed')}
                     </div>
                 </div>
             )}

@@ -128,6 +128,8 @@
     "noteTakenInRoom": "Taken in {{name}}",
     "noteRoomUnknown": "No room recorded",
     "noteRoomFallback": "Room {{id}}",
+    "loadingVisitDetails": "Loading visit details...",
+    "loadVisitDetailsFailed": "Could not load visit details.",
     "noteArrived": "Arrived",
     "addNote": "Add note",
     "noNotesRecorded": "No notes recorded",
