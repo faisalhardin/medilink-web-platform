@@ -22,24 +22,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
         run: |
-          # Refuse fork PRs: they run untrusted code with this repo's secrets and write token.
+          # Skip fork PRs: they would run untrusted code with this repo's secrets and write token.
           info=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefName --jq '"\(.isCrossRepository) \(.headRefName)"')
           cross=${info%% *}
           head=${info#* }
           if [ "$cross" = "true" ]; then
-            echo "::error::PR #$PR_NUMBER is from a fork; refusing to run."
-            exit 1
+            echo "PR #$PR_NUMBER is from a fork; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "head_ref=$head" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - if: steps.pr.outputs.skip != 'true'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           ref: ${{ steps.pr.outputs.head_ref }}
-      - uses: anthropics/claude-code-action@v1
+      - if: steps.pr.outputs.skip != 'true'
+        uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
-            Check out PR #${{ github.event.issue.number || github.event.pull_request.number }}.
+            You are on the head branch of PR #${{ github.event.issue.number || github.event.pull_request.number }}.
             Read comment ID ${{ github.event.comment.id }}. If it asks for a change,
             fix it, commit and push. Then reply on the PR with what you did.
-          claude_args: --allowedTools "Edit,Write,Read,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git push origin HEAD),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api repos/*/issues/comments/*),Bash(gh api repos/*/pulls/comments/*)"
+          claude_args: --allowedTools "Edit,Write,Read,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git push origin HEAD),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api repos/faisalhardin/medilink-web-platform/issues/comments/${{ github.event.comment.id }}),Bash(gh api repos/faisalhardin/medilink-web-platform/pulls/comments/${{ github.event.comment.id }})"
