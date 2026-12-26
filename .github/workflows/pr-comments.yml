@@ -17,8 +17,24 @@ jobs:
       issues: write
       id-token: write
     steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+        run: |
+          # Refuse fork PRs: they run untrusted code with this repo's secrets and write token.
+          info=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefName --jq '"\(.isCrossRepository) \(.headRefName)"')
+          cross=${info%% *}
+          head=${info#* }
+          if [ "$cross" = "true" ]; then
+            echo "::error::PR #$PR_NUMBER is from a fork; refusing to run."
+            exit 1
+          fi
+          echo "head_ref=$head" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+          ref: ${{ steps.pr.outputs.head_ref }}
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -26,4 +42,4 @@ jobs:
             Check out PR #${{ github.event.issue.number || github.event.pull_request.number }}.
             Read comment ID ${{ github.event.comment.id }}. If it asks for a change,
             fix it, commit and push. Then reply on the PR with what you did.
-          claude_args: --allowedTools "Edit,Write,Read,Bash(git:*),Bash(gh:*)"
+          claude_args: --allowedTools "Edit,Write,Read,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git push origin HEAD),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api repos/*/issues/comments/*),Bash(gh api repos/*/pulls/comments/*)"
