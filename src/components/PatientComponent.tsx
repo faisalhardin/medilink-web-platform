@@ -8,6 +8,9 @@ import { GetPatientParam, GetPatientVisitDetailedResponse, Patient, Patient as P
 import { procedureCategoryLabel } from "@models/procedure";
 import { EditorComponent } from "./EditorComponent";
 import { isValidIndonesianNIK, isValidIndonesianPhone, normalizeIndonesianPhone } from "@utils/common";
+import { noteHasContent, notesForEditor } from "@utils/noteContent";
+import { resolveRoomName, visitCurrentRoomName } from "@utils/noteRoomLabel";
+import { listServicePoints } from "@requests/servicePoint";
 import HorizontalScroll from "./HorizontalScroll";
 
 type VisitProductLine = {
@@ -583,7 +586,7 @@ export function PatientListComponent({ onPatientSelect, isInDrawer = false }: Pa
 }
 
 export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, isInDrawer }: PatientVisitsComponentProps) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [patientVisits, setPatientVisits] = useState<PatientVisit[]>([]);
     const [visitDetail, setVisitDetail] = useState<GetPatientVisitDetailedResponse | null>(null);
     const [internalPatient, setPatient] = useState<Patient | null>(patient || null);
@@ -591,6 +594,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
     const [isLoading, setIsLoading] = useState(false);
     const [isLoadingDetail, setIsLoadingDetail] = useState(false);
     const [expandedProcedureKey, setExpandedProcedureKey] = useState<string | null>(null);
+    const [roomNames, setRoomNames] = useState<Record<number, string>>({});
     // Pagination states
     const [currentOffset, setCurrentOffset] = useState(offset || 0);
     const [hasMoreVisits, setHasMoreVisits] = useState(true);
@@ -707,6 +711,34 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         };
     }, [activeTab]);
 
+    useEffect(() => {
+        if (!isInDrawer || !visitDetail) {
+            setRoomNames({});
+            return;
+        }
+        let cancelled = false;
+        // Archived rooms still label old notes, same as the visit page.
+        listServicePoints({ include_archived: true }, { skipErrorReport: true })
+            .then((rooms) => {
+                if (cancelled) return;
+                const next: Record<number, string> = {};
+                for (const room of rooms) next[room.id] = room.name;
+                if (visitDetail.service_point_id && visitDetail.service_point_name) {
+                    next[visitDetail.service_point_id] = visitDetail.service_point_name;
+                }
+                if (visitDetail.service_point?.id && visitDetail.service_point.name) {
+                    next[visitDetail.service_point.id] = visitDetail.service_point.name;
+                }
+                setRoomNames(next);
+            })
+            .catch(() => {
+                if (!cancelled) setRoomNames({});
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isInDrawer, visitDetail]);
+
 
     // Helper function to format date
     const formatDateTime = (dateString: string): string => {
@@ -764,6 +796,30 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
             minimumFractionDigits: 0,
             maximumFractionDigits: 0,
         }).format(amount);
+    };
+
+    const formatTime = (dateString: string): string => {
+        const date = new Date(dateString);
+        if (Number.isNaN(date.getTime())) return '';
+        const locale = i18n.language.startsWith('id') ? 'id-ID' : 'en-US';
+        return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    };
+
+    // The date is added only when it differs from the visit's start date.
+    const formatCarePathTime = (dateString: string): string => {
+        const time = formatTime(dateString);
+        if (!time || !visitDetail) return time;
+        const sameDay = new Date(dateString).toDateString() === new Date(visitDetail.create_time).toDateString();
+        return sameDay ? time : `${formatDate(dateString)}, ${time}`;
+    };
+
+    const journeyPointRoomLabel = (roomId?: number): string => {
+        const currentRoomId = visitDetail?.service_point_id;
+        const currentRoomName = visitDetail ? visitCurrentRoomName(visitDetail) : '';
+        const name = resolveRoomName(roomId, roomNames, currentRoomId, currentRoomName);
+        if (name) return t('patient.noteTakenInRoom', { name });
+        if (!roomId) return t('patient.noteRoomUnknown');
+        return t('patient.noteRoomFallback', { id: roomId });
     };
 
     const visitWall = useMemo(() => {
@@ -857,13 +913,17 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
 
 
     return (
-        <div className="p-6 w-full bg-white border border-t-0 shadow-md rounded-b-lg rounded-tr-lg">
-            <div className="mb-6">
+        <div className={isInDrawer
+            ? 'w-full bg-white px-4 py-4 sm:px-5'
+            : 'p-6 w-full bg-white border border-t-0 shadow-md rounded-b-lg rounded-tr-lg'}>
+            <div className={isInDrawer ? 'mb-3' : 'mb-6'}>
                 <div>
-                    <h2 className="text-lg font-semibold text-gray-900 mb-2">{t('patient.visitsOf', { name: patient?.name || internalPatient?.name || '' })}</h2>
+                    <h2 className={isInDrawer
+                        ? 'mb-2.5 text-[15px] font-semibold tracking-[-0.01em] text-[#0D1B2A]'
+                        : 'text-lg font-semibold text-gray-900 mb-2'}>{t('patient.visitsOf', { name: patient?.name || internalPatient?.name || '' })}</h2>
                 </div>
                 {/* Horizontal Tabs */}
-                <div className="border-b border-gray-200">
+                <div className={isInDrawer ? 'border-b border-[#E6EEF8]' : 'border-b border-gray-200'}>
                     <HorizontalScroll
                         className="pt-2"
                         scrollBarPosition="top"
@@ -874,16 +934,18 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                 <div
                                     key={visit.id}
                                     onClick={() => setActiveTab(visit.id)}
-                                    className={`w-24 min-w-24 max-w-24 py-2 px-1 border-b-4 font-medium transition-colors cursor-pointer ${activeTab === visit.id
-                                        ? 'border-blue-500 text-blue-600'
-                                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                                    className={`w-24 min-w-24 max-w-24 py-2 px-1 font-medium transition-colors cursor-pointer ${isInDrawer ? 'border-b-[3px]' : 'border-b-4'} ${activeTab === visit.id
+                                        ? isInDrawer ? 'border-[#0B57D0] text-[#0B57D0]' : 'border-blue-500 text-blue-600'
+                                        : isInDrawer
+                                            ? 'border-transparent text-[#5C6B80] hover:text-[#3D4F6F] hover:border-[#D7E3F4]'
+                                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                                         }`}
                                 >
                                     <div className="flex flex-col items-center w-full">
                                         <span className="font-medium text-[clamp(0.625rem,0.5rem+0.5vw,0.875rem)] leading-tight text-center break-words">
                                             Visit #{visit.id}
                                         </span>
-                                        <span className="text-[clamp(0.5rem,0.4rem+0.4vw,0.75rem)] text-gray-400 mt-1 text-center break-words">
+                                        <span className={`mt-1 text-center break-words text-[clamp(0.5rem,0.4rem+0.4vw,0.75rem)] ${isInDrawer ? 'text-[#8A97AB]' : 'text-gray-400'}`}>
                                             {formatDate(visit.create_time)}
                                         </span>
                                     </div>
@@ -895,7 +957,9 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                 <button
                                     onClick={loadMoreVisits}
                                     disabled={isLoadingMore}
-                                    className="w-24 min-w-24 max-w-24 py-2 px-1 flex flex-col items-center justify-center border-b-4 border-transparent text-blue-600 hover:text-blue-800 hover:border-blue-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className={`w-24 min-w-24 max-w-24 py-2 px-1 flex flex-col items-center justify-center border-transparent transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isInDrawer
+                                        ? 'border-b-[3px] text-[#0B57D0] hover:text-[#0847B0] hover:border-[#D7E3F4]'
+                                        : 'border-b-4 text-blue-600 hover:text-blue-800 hover:border-blue-300'}`}
                                 >
                                     {isLoadingMore ? (
                                         <>
@@ -922,19 +986,299 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
 
             {/* Active Visit Content */}
             {isLoadingDetail && (
-                <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div className={isInDrawer
+                    ? 'overflow-hidden rounded-2xl border border-[#D7E3F4] bg-white'
+                    : 'bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden'}>
                     <div className="flex items-center justify-center py-16">
                         <div className="flex items-center space-x-2">
-                            <svg className="animate-spin h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <svg className={`animate-spin h-5 w-5 ${isInDrawer ? 'text-[#0B57D0]' : 'text-blue-600'}`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                             </svg>
-                            <span className="text-gray-600">Loading visit details...</span>
+                            <span className={isInDrawer ? 'text-[13px] text-[#5C6B80]' : 'text-gray-600'}>{t('patient.loadingVisitDetails')}</span>
                         </div>
                     </div>
                 </div>
             )}
-            {!isLoadingDetail && visitDetail && visitDetail.id === activeTab && visitWall && (
+            {!isLoadingDetail && visitDetail && visitDetail.id === activeTab && visitWall && isInDrawer && (
+                <div className="space-y-3">
+                    {!visitWall.hasVisitWallContent ? (
+                        <div className="rounded-2xl border border-dashed border-[#D7E3F4] px-6 py-16 text-center text-[15px] text-[#5C6B80]">
+                            {t('patient.noVisitOverviewYet')}
+                        </div>
+                    ) : (
+                        <>
+                            {(visitWall.hasAnamnesa || visitWall.hasDiagnoses) && (
+                                <div className="rounded-2xl border border-[#D7E3F4] bg-[#F7FAFF] px-3.5 py-3">
+                                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#5C6B80]">
+                                        {t('patient.clinicalSummary')}
+                                    </h4>
+                                    {visitWall.hasAnamnesa && visitWall.anamnesa ? (
+                                        <div className="mt-1 space-y-2">
+                                            {visitWall.anamnesa.chief_complaint?.trim() ? (
+                                                <div>
+                                                    <p className="text-[12px] font-medium text-[#5C6B80]">{t('patient.chiefComplaint')}</p>
+                                                    <p className="mt-0.5 text-sm font-medium text-[#0D1B2A]">{visitWall.anamnesa.chief_complaint}</p>
+                                                </div>
+                                            ) : null}
+                                            {visitWall.anamnesa.secondary_complaint?.trim() ? (
+                                                <div>
+                                                    <p className="text-[12px] font-medium text-[#5C6B80]">{t('patient.secondaryComplaint')}</p>
+                                                    <p className="mt-0.5 text-sm text-[#0D1B2A]">{visitWall.anamnesa.secondary_complaint}</p>
+                                                </div>
+                                            ) : null}
+                                            {(() => {
+                                                const hist = (visitWall.anamnesa as { history_of_illness?: string | null }).history_of_illness;
+                                                return hist?.trim() ? (
+                                                    <div>
+                                                        <p className="text-[12px] font-medium text-[#5C6B80]">{t('patient.historyOfIllness')}</p>
+                                                        <p className="mt-0.5 text-sm text-[#0D1B2A]">{hist}</p>
+                                                    </div>
+                                                ) : null;
+                                            })()}
+                                            {visitWall.anamnesaVitals ? (
+                                                <div>
+                                                    <p className="text-[12px] font-medium text-[#5C6B80]">{t('patient.vitals')}</p>
+                                                    <p className="mt-0.5 text-[13px] text-[#3D4F6F]">{visitWall.anamnesaVitals}</p>
+                                                </div>
+                                            ) : null}
+                                            {(visitWall.anamnesa.doctor_name || visitWall.anamnesa.nurse_name) ? (
+                                                <p className="text-[12px] text-[#5C6B80]">
+                                                    {[visitWall.anamnesa.doctor_name, visitWall.anamnesa.nurse_name].filter(Boolean).join(' · ')}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
+                                    {visitWall.hasDiagnoses ? (
+                                        <div className="mt-2 space-y-2">
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {visitWall.diagnoses.map((row) => (
+                                                    <span
+                                                        key={row.id ?? `diag-${row.rank}-${row.icd10_code}`}
+                                                        className={`inline-flex max-w-full items-center rounded-xl px-2.5 py-1 text-[12px] font-medium ${
+                                                            row.type === 'primary'
+                                                                ? 'bg-[#E8F1FF] text-[#0B57D0]'
+                                                                : 'bg-[#F3F6FB] text-[#3D4F6F]'
+                                                        }`}
+                                                    >
+                                                        <span className="min-w-0 break-words">
+                                                            {row.icd10_code}
+                                                            {row.icd10_display ? ` ${row.icd10_display}` : ''}
+                                                        </span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                            {visitWall.diagnoses.map((row) => (
+                                                (row.prognosis || row.note?.trim() || row.doctor_name) ? (
+                                                    <p key={`diag-meta-${row.id ?? `${row.rank}-${row.icd10_code}`}`} className="text-[12px] text-[#5C6B80]">
+                                                        {[
+                                                            row.icd10_code,
+                                                            row.type,
+                                                            row.doctor_name,
+                                                            row.prognosis ? `${t('diagnosis.prognosis')}: ${prognosisLabel(row.prognosis)}` : null,
+                                                            row.note?.trim() || null,
+                                                        ].filter(Boolean).join(' · ')}
+                                                    </p>
+                                                ) : null
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            )}
+                            {(visitWall.hasProcedures || visitWall.hasProducts) && (
+                                <div className="rounded-2xl border border-[#D7E3F4] bg-[#F7FAFF] px-3.5 py-3">
+                                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#5C6B80]">
+                                        {t('patient.proceduresAndProducts')}
+                                    </h4>
+                                    {visitWall.hasProcedures ? (
+                                        <div className="mt-2 space-y-2">
+                                            {visitWall.procedures.map((row) => {
+                                                const procKey = String(row.id ?? `proc-${row.rank}`);
+                                                const isExpanded = expandedProcedureKey === procKey;
+                                                const hasDetails = !!(
+                                                    row.nurse_name?.trim() ||
+                                                    row.planned_at ||
+                                                    row.duration?.trim() ||
+                                                    row.description?.trim() ||
+                                                    row.notes?.trim()
+                                                );
+                                                const formattedPlannedAt = row.planned_at
+                                                    ? (() => {
+                                                        const d = new Date(row.planned_at);
+                                                        return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1970
+                                                            ? null
+                                                            : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                                                    })()
+                                                    : null;
+
+                                                return (
+                                                    <div key={procKey} className="overflow-hidden rounded-xl border border-[#D7E3F4] bg-white">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => hasDetails && setExpandedProcedureKey(isExpanded ? null : procKey)}
+                                                            className={`flex w-full items-start gap-2 p-2.5 text-left ${hasDetails ? 'cursor-pointer hover:bg-[#F7FAFF]' : 'cursor-default'}`}
+                                                        >
+                                                            <div className="min-w-0 flex-1">
+                                                                {row.icd9cm_code ? (
+                                                                    <p className="font-mono text-[12px] text-[#5C6B80]">{row.icd9cm_code}</p>
+                                                                ) : null}
+                                                                <p className="mt-0.5 text-sm font-medium text-[#0D1B2A]">
+                                                                    {row.icd9cm_display || row.product_name || row.icd9cm_code || t('patient.procedure')}
+                                                                </p>
+                                                                {row.doctor_name ? (
+                                                                    <p className="mt-0.5 text-[12px] text-[#5C6B80]">{row.doctor_name}</p>
+                                                                ) : null}
+                                                                {row.product_name && row.icd9cm_display ? (
+                                                                    <p className="text-[12px] text-[#5C6B80]">{row.product_name}</p>
+                                                                ) : null}
+                                                            </div>
+                                                            <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+                                                                {row.category ? (
+                                                                    <span className="inline-flex items-center rounded-full bg-[#F3F6FB] px-2 py-0.5 text-[10px] font-medium text-[#3D4F6F]">
+                                                                        {procedureCategoryLabel(row.category)}
+                                                                    </span>
+                                                                ) : null}
+                                                                {hasDetails ? (
+                                                                    <svg
+                                                                        className={`h-3.5 w-3.5 text-[#8A97AB] transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                                                                        fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                                                                    >
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                                                    </svg>
+                                                                ) : null}
+                                                            </div>
+                                                        </button>
+                                                        {isExpanded ? (
+                                                            <div className="border-t border-[#E6EEF8] bg-white px-2.5 pb-2.5 pt-1">
+                                                                <dl className="space-y-1.5">
+                                                                    {row.nurse_name?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="w-24 shrink-0 pt-px text-[11px] text-[#8A97AB]">Perawat</dt>
+                                                                            <dd className="text-xs text-[#3D4F6F]">{row.nurse_name}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {formattedPlannedAt ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="w-24 shrink-0 pt-px text-[11px] text-[#8A97AB]">Tanggal Rencana</dt>
+                                                                            <dd className="text-xs text-[#3D4F6F]">{formattedPlannedAt}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {row.duration?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="w-24 shrink-0 pt-px text-[11px] text-[#8A97AB]">Durasi</dt>
+                                                                            <dd className="text-xs text-[#3D4F6F]">{row.duration}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {row.description?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="w-24 shrink-0 pt-px text-[11px] text-[#8A97AB]">Prosedur</dt>
+                                                                            <dd className="whitespace-pre-wrap text-xs text-[#3D4F6F]">{row.description}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                    {row.notes?.trim() ? (
+                                                                        <div className="flex gap-2">
+                                                                            <dt className="w-24 shrink-0 pt-px text-[11px] text-[#8A97AB]">Keterangan</dt>
+                                                                            <dd className="whitespace-pre-wrap text-xs text-[#3D4F6F]">{row.notes}</dd>
+                                                                        </div>
+                                                                    ) : null}
+                                                                </dl>
+                                                            </div>
+                                                        ) : null}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : null}
+                                    {visitWall.hasProducts ? (
+                                        <div className={visitWall.hasProcedures ? 'mt-3 border-t border-[#E6EEF8] pt-2' : 'mt-2'}>
+                                            {visitWall.productLines.map((product) => (
+                                                <div key={product.id} className="flex items-center justify-between gap-3 py-1.5">
+                                                    <div className="min-w-0">
+                                                        <p className="truncate text-sm font-medium text-[#0D1B2A]">{product.name}</p>
+                                                        <p className="text-[12px] text-[#5C6B80]">{product.quantity} {product.unit_type}</p>
+                                                    </div>
+                                                    <p className="shrink-0 text-sm font-semibold tabular-nums text-[#0D1B2A]">
+                                                        {formatCurrency(product.lineTotal)}
+                                                    </p>
+                                                </div>
+                                            ))}
+                                            <div className="mt-1 flex items-center justify-between border-t border-[#E6EEF8] pt-2">
+                                                <span className="text-[13px] font-semibold text-[#0D1B2A]">{t('product.total')}</span>
+                                                <span className="text-sm font-semibold tabular-nums text-[#0D1B2A]">
+                                                    {formatCurrency(visitWall.productLines.reduce((sum, product) => sum + product.lineTotal, 0))}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ) : null}
+                                </div>
+                            )}
+
+                            {visitDetail.patient_journeypoints == undefined ? (
+                                <div className="rounded-2xl border border-dashed border-[#D7E3F4] px-4 py-8 text-center text-[13px] text-[#5C6B80]">
+                                    {t('patient.noNotesAvailable')}
+                                </div>
+                            ) : visitWall.hasJourney ? (
+                                <div>
+                                    <h4 className="mb-3 text-[15px] font-semibold tracking-[-0.01em] text-[#0D1B2A]">
+                                        {t('patient.carePath')}
+                                    </h4>
+                                    <ol className="relative ml-2 space-y-0 border-l-2 border-[#E6EEF8] pl-5">
+                                        {visitDetail.patient_journeypoints?.map((journeyPoint, index) => {
+                                            const hasNote = noteHasContent(journeyPoint.notes);
+                                            const preparedNote = notesForEditor(journeyPoint.notes);
+                                            return (
+                                                <li key={journeyPoint.id ?? `jp-${journeyPoint.journey_point_id}-${index}`} className="relative pb-5 last:pb-0">
+                                                    <span
+                                                        className={`absolute -left-[1.625rem] top-1.5 h-2.5 w-2.5 rounded-full ring-[3px] ${
+                                                            hasNote
+                                                                ? 'bg-[#0B57D0] ring-[#E8F1FF]'
+                                                                : 'bg-[#8A97AB] ring-[#F3F6FB]'
+                                                        }`}
+                                                        aria-hidden="true"
+                                                    />
+                                                    <h5 className="text-sm font-semibold text-[#0D1B2A]">
+                                                        {journeyPoint.name_mst_journey_point}
+                                                    </h5>
+                                                    <p className="mt-0.5 text-[12px] text-[#5C6B80]">
+                                                        {[formatCarePathTime(journeyPoint?.create_time || ''), journeyPointRoomLabel(journeyPoint.service_point_id)]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
+                                                    </p>
+                                                    {hasNote ? (
+                                                        <div className="mt-2 overflow-y-auto rounded-2xl border border-[#D7E3F4] bg-white px-3 py-2.5">
+                                                            {preparedNote.mode === 'unsupported' ? (
+                                                                <div className="space-y-2 py-1">
+                                                                    <p className="text-[13px] text-[#5C6B80]">{t('patient.noteUnsupportedFormat')}</p>
+                                                                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F5F8FC] p-2 text-[12px] text-[#0D1B2A]">
+                                                                        {preparedNote.preview}
+                                                                    </pre>
+                                                                </div>
+                                                            ) : (
+                                                                <EditorComponent
+                                                                    id={`drawer-editor-${journeyPoint.id}`}
+                                                                    data={preparedNote.data}
+                                                                    onChange={() => {}}
+                                                                    placeHolder=""
+                                                                    readOnly={true}
+                                                                />
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <p className="mt-1 text-[13px] italic text-[#5C6B80]">
+                                                            {t('patient.noNotesRecorded')}
+                                                        </p>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                    </ol>
+                                </div>
+                            ) : null}
+                        </>
+                    )}
+                </div>
+            )}
+            {!isLoadingDetail && visitDetail && visitDetail.id === activeTab && visitWall && !isInDrawer && (
                 <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
                     {/* Visit Header */}
                     <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
@@ -1341,9 +1685,11 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                 </div>
             )}
             {!isLoadingDetail && !visitDetail && activeTab !== 0 && (
-                <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-                    <div className="text-center py-12 px-6 text-sm text-gray-500">
-                        Could not load visit details.
+                <div className={isInDrawer
+                    ? 'overflow-hidden rounded-2xl border border-[#D7E3F4] bg-white'
+                    : 'bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden'}>
+                    <div className={`px-6 py-12 text-center text-sm ${isInDrawer ? 'text-[#5C6B80]' : 'text-gray-500'}`}>
+                        {t('patient.loadVisitDetailsFailed')}
                     </div>
                 </div>
             )}
