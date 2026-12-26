@@ -26,8 +26,9 @@ jobs:
           info=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefName --jq '"\(.isCrossRepository) \(.headRefName)"')
           cross=${info%% *}
           head=${info#* }
-          if [ "$cross" = "true" ]; then
-            echo "PR #$PR_NUMBER is from a fork; skipping."
+          # Never let the agent push to the base branch.
+          if [ "$cross" = "true" ] || [ "$head" = "main" ]; then
+            echo "PR #$PR_NUMBER is a fork or targets main; skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
