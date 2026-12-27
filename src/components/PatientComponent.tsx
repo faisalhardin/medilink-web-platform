@@ -793,6 +793,8 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     };
 
+    const visitLabel = (serial?: number | null): string => (serial != null ? `Visit #${serial}` : 'Visit');
+
     // The date is added only when it differs from the visit's start date.
     const formatCarePathTime = (dateString: string): string => {
         const time = formatTime(dateString);
@@ -938,7 +940,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                 >
                                     <div className="flex flex-col items-center w-full">
                                         <span className="font-medium text-[clamp(0.625rem,0.5rem+0.5vw,0.875rem)] leading-tight text-center break-words">
-                                            Visit #{visit.id}
+                                            {visitLabel(visit.visit_serial_number)}
                                         </span>
                                         <span className={`mt-1 text-center break-words text-[clamp(0.5rem,0.4rem+0.4vw,0.75rem)] ${isInDrawer ? 'text-[#8A97AB]' : 'text-gray-400'}`}>
                                             {formatDate(visit.create_time)}
@@ -997,6 +999,11 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
             )}
             {!isLoadingDetail && visitDetail && visitDetail.id === activeTab && visitWall && isInDrawer && (
                 <div className="space-y-3">
+                    {visitDetail.visit_serial_number != null && (
+                        <h3 className="text-sm font-semibold text-[#0D1B2A]">
+                            {visitLabel(visitDetail.visit_serial_number)}
+                        </h3>
+                    )}
                     {!visitWall.hasVisitWallContent ? (
                         <div className="rounded-2xl border border-dashed border-[#D7E3F4] px-6 py-16 text-center text-[15px] text-[#5C6B80]">
                             {t('patient.noVisitOverviewYet')}
@@ -1280,7 +1287,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                         <div className="flex items-center justify-between">
                             <div>
                                 <h3 className="text-lg font-semibold text-gray-900">
-                                    Visit #{visitDetail.id}
+                                    {visitLabel(visitDetail.visit_serial_number)}
                                 </h3>
                                 <p className="text-sm text-gray-600 mt-1">
                                     Started {formatDateTime(visitDetail.create_time)}

@@ -40,8 +40,8 @@ vi.mock('./EditorComponent', () => ({
 const patient = { uuid: 'p-1', name: 'Budi' } as Patient;
 
 const visits = [
-  { id: 101, create_time: '2024-08-15T02:00:00.000Z' },
-  { id: 102, create_time: '2024-08-16T02:00:00.000Z' },
+  { id: 101, visit_serial_number: 7, create_time: '2024-08-15T02:00:00.000Z' },
+  { id: 102, visit_serial_number: 8, create_time: '2024-08-16T02:00:00.000Z' },
 ] as PatientVisit[];
 
 /** Seeded visit detail: room 4 is the visit's current room, 5 only exists in the room list. */
@@ -171,7 +171,7 @@ describe('PatientVisitsComponent care path room labels', () => {
     await renderDrawer(root);
     expect(listServicePoints).toHaveBeenCalledTimes(1);
 
-    await clickVisitTab(container, 'Visit #102');
+    await clickVisitTab(container, 'Visit #8');
 
     expect(listServicePoints).toHaveBeenCalledTimes(1);
     // Room 5 only has a name in the room list, so the kept list is what renders it.
