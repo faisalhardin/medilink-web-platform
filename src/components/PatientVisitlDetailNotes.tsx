@@ -356,16 +356,28 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
         : sortNotesNewestFirst(tabNotes);
     const currentRoomKey = noteRoomKey(noteRoomId(activeEditorNote?.service_point_id, patientVisit.service_point_id, !activeEditorNote));
 
-    const roomTabLabel = (storedRoomId: number | undefined, storedRoomName: string | undefined, useCurrentWhenMissing: boolean) => {
+    /** Room name for a note, or `pending` while the room list can still supply one. */
+    const roomNameOrPending = (
+        storedRoomId: number | undefined,
+        storedRoomName: string | undefined,
+        useCurrentWhenMissing: boolean,
+        pending: string,
+    ) => {
         const id = noteRoomId(storedRoomId, patientVisit.service_point_id, useCurrentWhenMissing);
         const name = resolveRoomName(storedRoomName, id, roomNames, patientVisit.service_point_id, currentRoomName);
         if (name) return name;
-        if (id) return t('patient.noteRoomUnnamed');
-        return t('patient.noteRoomUnknown');
+        if (!id) return t('patient.noteRoomUnknown');
+        if (!roomsReady) return pending;
+        return t('patient.noteRoomUnnamed');
     };
 
+    // A room tab cannot be blank, so an unresolved room waits behind an ellipsis.
+    const roomTabLabel = (storedRoomId: number | undefined, storedRoomName: string | undefined, useCurrentWhenMissing: boolean) =>
+        roomNameOrPending(storedRoomId, storedRoomName, useCurrentWhenMissing, '…');
+
+    // ArrivalRow drops an empty segment, so an unresolved room shows nothing, as in the drawer.
     const arrivalRoomName = (storedRoomId: number | undefined, storedRoomName: string | undefined, useCurrentWhenMissing: boolean) =>
-        roomTabLabel(storedRoomId, storedRoomName, useCurrentWhenMissing);
+        roomNameOrPending(storedRoomId, storedRoomName, useCurrentWhenMissing, '');
 
     const roomLabel = (storedRoomId: number | undefined, storedRoomName: string | undefined, useCurrentWhenMissing: boolean) => {
         const id = noteRoomId(storedRoomId, patientVisit.service_point_id, useCurrentWhenMissing);
@@ -375,7 +387,9 @@ export const PatientVisitlDetailNotes = forwardRef<VisitNotesHandle, patientVisi
             : id
                 ? t('patient.noteRoomUnnamed')
                 : t('patient.noteRoomUnknown');
-        if (!name && !id && !roomsReady) return null;
+        // Nothing resolved while the room list is in flight: render no label instead of
+        // calling the room unnamed, the same way the drawer drops its room segment.
+        if (!name && !roomsReady) return null;
         return (
             <p className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-[13px] text-[#5C6B80]">
                 <MapPinIcon className="h-3.5 w-3.5 shrink-0 text-[#0B57D0]" aria-hidden="true" />
