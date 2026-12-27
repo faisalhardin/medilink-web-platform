@@ -47,7 +47,7 @@ export interface GetPatientParam extends CommonQueryParams {
 
 export interface GetPatientVisitDetailedResponse {
   id: number;
-  /** Visit number shown to staff, display only. Links and API calls use `id`. */
+  /** Visit number shown to staff and used in visit links. API calls after the lookup use `id`. */
   visit_serial_number?: number | null;
   action: string;
   status: string;
@@ -76,7 +76,7 @@ export interface GetPatientVisitDetailedResponse {
 
 export interface PatientVisit {
   id: number;
-  /** Visit number shown to staff, display only. Links and API calls use `id`. */
+  /** Visit number shown to staff and used in visit links. API calls after the lookup use `id`. */
   visit_serial_number?: number | null;
   action: string;
   status: string;
@@ -180,7 +180,7 @@ export interface PatientVisitsComponentProps extends GetPatientVisitParam {
 }
 
 export interface PatientVisitDetailComponentProps {
-  patientVisitId: number;
+  initialVisit: GetPatientVisitDetailedResponse;
   isModal?: boolean;
 }
 

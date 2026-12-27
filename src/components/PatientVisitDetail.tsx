@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { GetPatientVisitDetailedByID, UpsertPatientVisitDetailRequest } from '@requests/patient';
-import { Patient, PatientVisit, PatientVisitDetail, PatientVisitDetailComponentProps, UpdatePatientVisitRequest, PatientVisitDetail as VisitDetail } from "@models/patient";
+import { GetPatientVisitDetailedResponse, Patient, PatientVisit, PatientVisitDetail, PatientVisitDetailComponentProps, UpdatePatientVisitRequest, PatientVisitDetail as VisitDetail } from "@models/patient";
 import { PatientVisitlDetailNotes, VisitNotesHandle } from './PatientVisitlDetailNotes';
 import { VisitNotesSaveBar } from './VisitNotesSaveBar';
 import { UnsavedNotesModal } from './UnsavedNotesModal';
@@ -79,13 +79,14 @@ function VisitFolderTab({
 
 export type { JourneyTab as journeyTab } from '@utils/journeyTabs';
 
-export const PatientVisitComponent = ({ patientVisitId, isModal = false }: PatientVisitDetailComponentProps) => {
+export const PatientVisitComponent = ({ initialVisit, isModal = false }: PatientVisitDetailComponentProps) => {
+    const patientVisitId = initialVisit.id;
     const [journeyPointTab, setJourneyPointTab] = useState<JourneyTab[]>([]);
     const [boardJourneyPoints, setBoardJourneyPoints] = useState<JourneyPoint[]>([]);
     const [activeTab, setActiveTab] = useState<JourneyTab>({} as JourneyTab);
     const [visitDetails, setVisitDetails] = useState<VisitDetail[]>([]);
-    const [patientVisit, setPatientVisit] = useState<PatientVisit>({} as PatientVisit);
-    const [patient, setPatient] = useState<Patient>({} as Patient);
+    const [patientVisit, setPatientVisit] = useState<PatientVisit>(initialVisit);
+    const [patient, setPatient] = useState<Patient>(initialVisit.patient);
     const [trxProduct, setTrxProduct] = useState<TrxVisitProduct[]>([]);
     const [selectedProducts, setSelectedProducts] = useState<CheckoutProduct[]>(convertProductsToCheckoutProducts(patientVisit.product_cart || []));
     const [isPatientInfoOpen, setIsPatientInfoOpen] = useState(false);
@@ -97,6 +98,8 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
     const [roomNames, setRoomNames] = useState<Record<number, string>>({});
     const [roomsReady, setRoomsReady] = useState(false);
     const viewPatientRecordDrawer = useDrawer();
+    // Mounted on first open: the record fetches the patient's visits, including this one.
+    const [isPatientRecordMounted, setIsPatientRecordMounted] = useState(false);
     const { openModal, closeModal } = useModal();
     const { boards } = useJourneyBoards();
     const medicalTabs: JourneyTab[] = [
@@ -179,6 +182,11 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         );
     };
 
+    const openPatientRecord = () => {
+        setIsPatientRecordMounted(true);
+        viewPatientRecordDrawer.openDrawer();
+    };
+
     const openAddRecall = () => {
         if (!patient?.uuid) return;
         const initialDate = new Date();
@@ -220,9 +228,10 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
         }
     }
 
-    const loadVisit = useCallback(async () => {
+    /** Shows `loaded` when given (the lookup's payload on first render), otherwise fetches the visit again. */
+    const loadVisit = useCallback(async (loaded?: GetPatientVisitDetailedResponse) => {
         try {
-            const detailedVisit = await GetPatientVisitDetailedByID(patientVisitId);
+            const detailedVisit = loaded ?? await GetPatientVisitDetailedByID(patientVisitId);
             if (detailedVisit !== undefined) {
                 setPatientVisit(detailedVisit);
                 const journeyPoints = await fetchBoardJourneyPoints(detailedVisit.board_id);
@@ -263,8 +272,8 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
     }, [patientVisitId])
 
     useEffect(() => {
-        void loadVisit();
-    }, [loadVisit])
+        void loadVisit(initialVisit);
+    }, [loadVisit, initialVisit])
 
     useEffect(() => {
         setRoomNames({});
@@ -437,7 +446,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                             </button>
                             <button
                                 type="button"
-                                onClick={viewPatientRecordDrawer.openDrawer}
+                                onClick={openPatientRecord}
                                 aria-label={t('patient.visits', 'Visits')}
                                 title={t('patient.visits', 'Visits')}
                                 className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm font-semibold text-[#3D4F6F] outline-none ring-1 ring-[#D7E3F4] transition-colors hover:bg-[#E8F1FF] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20 lg:px-4"
@@ -514,7 +523,7 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                             </button>
                             <button
                                 type="button"
-                                onClick={viewPatientRecordDrawer.openDrawer}
+                                onClick={openPatientRecord}
                                 aria-label={t('patient.visits', 'Visits')}
                                 title={t('patient.visits', 'Visits')}
                                 className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm font-semibold text-[#3D4F6F] outline-none ring-1 ring-[#D7E3F4] transition-colors hover:bg-[#E8F1FF] focus-visible:ring-4 focus-visible:ring-[#0B57D0]/20 lg:px-4"
@@ -643,11 +652,13 @@ export const PatientVisitComponent = ({ patientVisitId, isModal = false }: Patie
                 maxWidth="lg"
                 position="right"
             >
-                <PatientVisitsComponent patient_uuid={patient?.uuid || ''} limit={5}
-                    offset={0}
-                    patient={patient || undefined}
-                    isInDrawer={true}
-                />
+                {isPatientRecordMounted && (
+                    <PatientVisitsComponent patient_uuid={patient?.uuid || ''} limit={5}
+                        offset={0}
+                        patient={patient || undefined}
+                        isInDrawer={true}
+                    />
+                )}
             </Drawer>
             {isPatientInfoOpen && createPortal(
                 <div

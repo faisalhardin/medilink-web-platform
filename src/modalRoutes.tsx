@@ -11,9 +11,9 @@ interface ModalRoute {
 // Map of route paths to modal components
 // Use dynamic segments like :id to match variable parts of the path
 export const modalRoutes: Record<string, ModalRoute> = {
-  '/patient-visit/:id': {
+  '/visits/:visitSerialNumber': {
     // This function should return the result of a dynamic import
-    // Adjust the path './pages/patient-visit/[id]' to your actual component file location
+    // Adjust the path './pages/PatientVisitDetail' to your actual component file location
     component: () => import('./pages/PatientVisitDetail'),
   },
   // Add other modal routes here
