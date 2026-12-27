@@ -2,8 +2,9 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useEffect, useState } from 'react';
+import { useState, useCallback } from 'react';
 import { formatPrice } from '@utils/common';
+import { ProductQuantityPanel } from './ProductAssignmentPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -11,60 +12,38 @@ vi.mock('i18next', () => ({
   t: (key: string) => key,
 }));
 
-interface PriceInputProps {
+interface TestWrapperProps {
   initialPrice: number;
   onPriceChange: (price: number) => void;
 }
 
-function PriceInputTestWrapper({ initialPrice, onPriceChange }: PriceInputProps) {
-  const [priceDisplayValue, setPriceDisplayValue] = useState('');
-  const [isEditingPrice, setIsEditingPrice] = useState(false);
-  const [adjustedPrice, setAdjustedPrice] = useState(initialPrice);
+function ProductQuantityPanelTestWrapper({ initialPrice, onPriceChange }: TestWrapperProps) {
+  const [adjustedPrice, setAdjustedPriceState] = useState(initialPrice);
 
-  const parsePrice = (str: string): number => {
-    return parseFloat(str.replace(/[^\d.-]/g, '')) || 0;
-  };
-
-  // This is the fixed version: only update display when NOT editing
-  // The bug was having a second useEffect that ran unconditionally
-  useEffect(() => {
-    if (!isEditingPrice) {
-      setPriceDisplayValue(formatPrice(adjustedPrice));
-    }
-  }, [adjustedPrice, isEditingPrice]);
-
-  const handlePriceChange = (value: string) => {
-    if (/^[\d,]*\.?\d*$/.test(value)) {
-      setPriceDisplayValue(value);
-      const newPrice = parsePrice(value);
-      setAdjustedPrice(newPrice);
-      onPriceChange(newPrice);
-    }
-  };
-
-  const handlePriceInputFocus = () => {
-    setIsEditingPrice(true);
-    setPriceDisplayValue(adjustedPrice.toString());
-  };
-
-  const handlePriceInputBlur = () => {
-    setIsEditingPrice(false);
-  };
+  const handleSetAdjustedPrice = useCallback((price: number) => {
+    setAdjustedPriceState(price);
+    onPriceChange(price);
+  }, [onPriceChange]);
 
   return (
-    <input
-      data-testid="price-input"
-      className="price-input"
-      type="text"
-      value={priceDisplayValue}
-      onFocus={handlePriceInputFocus}
-      onBlur={handlePriceInputBlur}
-      onChange={(e) => handlePriceChange(e.target.value)}
+    <ProductQuantityPanel
+      name="Test Product"
+      unitType="pcs"
+      cartQuantity={2}
+      orderedQuantity={2}
+      price={15000}
+      adjustedPrice={adjustedPrice}
+      variant="checkout"
+      decrementQuantity={() => {}}
+      incrementQuantity={() => {}}
+      setQuantity={() => {}}
+      setAdjustedPrice={handleSetAdjustedPrice}
+      onRemove={() => {}}
     />
   );
 }
 
-describe('Price input focus/type/blur behavior', () => {
+describe('ProductQuantityPanel price input focus/type/blur behavior', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -79,25 +58,25 @@ describe('Price input focus/type/blur behavior', () => {
     container.remove();
   });
 
-  const getInput = () => container.querySelector('[data-testid="price-input"]') as HTMLInputElement;
+  const getPriceInput = () => container.querySelector('[data-testid="price-input"]') as HTMLInputElement;
 
   const focusInput = async () => {
     await act(async () => {
-      const input = getInput();
+      const input = getPriceInput();
       input.focus();
     });
   };
 
   const blurInput = async () => {
     await act(async () => {
-      const input = getInput();
+      const input = getPriceInput();
       input.blur();
     });
   };
 
   const typeValue = async (value: string) => {
     await act(async () => {
-      const input = getInput();
+      const input = getPriceInput();
       const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
         window.HTMLInputElement.prototype,
         'value'
@@ -112,10 +91,10 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe(formatPrice(15000));
     expect(input.value).toMatch(/Rp/);
   });
@@ -124,11 +103,11 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe('15000');
     expect(input.value).not.toMatch(/Rp/);
   });
@@ -137,13 +116,13 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
     await typeValue('12345');
 
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe('12345');
     expect(onPriceChange).toHaveBeenCalledWith(12345);
   });
@@ -152,13 +131,13 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
     await typeValue('0');
 
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe('0');
     expect(onPriceChange).toHaveBeenCalledWith(0);
   });
@@ -167,13 +146,13 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
     await typeValue('');
 
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe('');
     expect(onPriceChange).toHaveBeenCalledWith(0);
   });
@@ -182,14 +161,14 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
     await typeValue('25000');
     await blurInput();
 
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe(formatPrice(25000));
     expect(input.value).toMatch(/Rp/);
   });
@@ -198,14 +177,14 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
     await typeValue('0');
     await blurInput();
 
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe(formatPrice(0));
     expect(onPriceChange).toHaveBeenCalledWith(0);
   });
@@ -214,17 +193,15 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
-    const input = getInput();
+    const input = getPriceInput();
     const valueBefore = input.value;
 
-    // Try to type "Rp 15000" which should be rejected
     await typeValue('Rp 15000');
 
-    // The value should not have changed because it contains non-numeric chars
     expect(input.value).toBe(valueBefore);
   });
 
@@ -232,13 +209,13 @@ describe('Price input focus/type/blur behavior', () => {
     const onPriceChange = vi.fn();
 
     await act(async () => {
-      root.render(<PriceInputTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
     await typeValue('150.50');
 
-    const input = getInput();
+    const input = getPriceInput();
     expect(input.value).toBe('150.50');
     expect(onPriceChange).toHaveBeenCalledWith(150.5);
   });

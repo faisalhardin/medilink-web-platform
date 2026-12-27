@@ -35,9 +35,9 @@ interface ProductAssignmentPanelProps {
   updatedOrderedProduct: (product: TrxVisitProduct[]) => void;
 }
 
-type ProductPanelVariant = 'current' | 'pending' | 'checkout';
+export type ProductPanelVariant = 'current' | 'pending' | 'checkout';
 
-interface ProductQuantityPanelProps {
+export interface ProductQuantityPanelProps {
   name: string | undefined;
   unitType: string;
   cartQuantity: number;
@@ -55,7 +55,7 @@ interface ProductQuantityPanelProps {
 }
 
 
-const ProductQuantityPanel = ({
+export const ProductQuantityPanel = ({
   name,
   unitType,
   cartQuantity,
@@ -202,6 +202,7 @@ const ProductQuantityPanel = ({
           {showPriceEdit ? (
             <div className="flex items-center gap-1">
               <input
+                data-testid="price-input"
                 className="h-6 w-16 rounded border border-gray-300 px-1 text-center text-[11px]"
                 type="text"
                 value={priceDisplayValue}
