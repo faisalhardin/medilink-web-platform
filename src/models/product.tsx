@@ -66,7 +66,8 @@ export interface TrxVisitProduct {
   discount_rate: number;
   discount_price: number;
   total_price: number;
-  adjusted_price: number;
+  /** null = unadjusted (use total_price), 0 = explicit Rp 0 override */
+  adjusted_price?: number | null;
   is_item: boolean;
   is_treatment: boolean;
 }
@@ -144,7 +145,8 @@ export function trxVisitProductToCheckoutLine(o: TrxVisitProduct): CheckoutProdu
     price: o.price,
     quantity: o.quantity,
     total_price: o.total_price,
-    adjusted_price: o.adjusted_price,
+    // Convert null to undefined since CheckoutProduct.adjusted_price is number | undefined
+    adjusted_price: o.adjusted_price ?? undefined,
     discount_rate: o.discount_rate,
     discount_price: o.discount_price,
     is_item: o.is_item,
@@ -302,7 +304,6 @@ export interface ProductOrderConfirmationProps {
   /** Used in checkout rows to show diffs vs purchased qty (e.g. removals). */
   orderedProducts?: TrxVisitProduct[];
   visitID: number;
-  subTotal: number;
   onClose: () => void;
   updateSelectedProducts: (products: CheckoutProduct[]) => void;
   onMakeOrder: () => void;

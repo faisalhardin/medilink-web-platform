@@ -217,7 +217,6 @@ describe('panelToOrderLine', () => {
     // Simulate ordered line where adjusted_price was never set (undefined)
     // Effective price should fall back to total_price
     const ordered = makeOrdered({ quantity: 2, total_price: 20000 });
-    // @ts-expect-error - Testing undefined adjusted_price scenario
     ordered.adjusted_price = undefined;
     const panel = makePanel(cart, ordered);
 
@@ -230,7 +229,6 @@ describe('panelToOrderLine', () => {
   it('returns null when cart price matches orderedLine.total_price (adjusted_price undefined)', () => {
     const cart = makeCart({ quantity: 2, adjusted_price: 20000 });
     const ordered = makeOrdered({ quantity: 2, total_price: 20000 });
-    // @ts-expect-error - Testing undefined adjusted_price scenario
     ordered.adjusted_price = undefined;
     const panel = makePanel(cart, ordered);
 

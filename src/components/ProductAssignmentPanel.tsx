@@ -624,9 +624,34 @@ export const ProductAssignmentPanel = ({
   };
 
   const setAdjustedPrice = (productID: number, adjustedPrice: number) => {
-    const updatedProducts = cartProducts.map(p =>
-      p.id === productID ? { ...p, adjusted_price: adjustedPrice } : p
+    const existing = cartProducts.find((p) => p.id === productID);
+    const ordered = orderedProducts.find(
+      (o) => Number(o.id_trx_institution_product) === productID
     );
+
+    let updatedProducts: CheckoutProduct[];
+
+    // If cart has no entry or only a sync placeholder (qty 0 && !marked_for_removal),
+    // upsert from the ordered line to preserve its quantity
+    if (!existing || (existing.quantity === 0 && !existing.marked_for_removal && ordered)) {
+      const baseLine = ordered
+        ? trxVisitProductToCheckoutLine(ordered)
+        : existing ?? { id: productID, quantity: 0, name: '', unit_type: '', price: 0, total_price: 0 };
+      const upsertedLine = { ...baseLine, adjusted_price: adjustedPrice };
+
+      if (existing) {
+        updatedProducts = cartProducts.map((p) =>
+          p.id === productID ? upsertedLine : p
+        );
+      } else {
+        updatedProducts = [...cartProducts, upsertedLine];
+      }
+    } else {
+      updatedProducts = cartProducts.map((p) =>
+        p.id === productID ? { ...p, adjusted_price: adjustedPrice } : p
+      );
+    }
+
     updateSelectedProducts(updatedProducts);
     debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
   }
@@ -795,10 +820,6 @@ export const ProductAssignmentPanel = ({
           products={cartProducts}
           visitID={patientVisit.id}
           onClose={cartDrawer.closeDrawer}
-          subTotal={cartProducts.reduce(
-            (acc, p) => acc + (p.quantity > 0 ? (p.adjusted_price ?? p.total_price) : 0),
-            0
-          )}
           setQuantity={setQuantity}
           decrementQuantity={decrementQuantity}
           incrementQuantity={incrementQuantity}
@@ -820,7 +841,6 @@ export const ProductAssignmentPanel = ({
 const ProductOrderConfirmation = ({
   products,
   orderedProducts = [],
-  subTotal,
   onMakeOrder,
   incrementQuantity,
   decrementQuantity,
@@ -841,6 +861,12 @@ const ProductOrderConfirmation = ({
     .map((o) => trxVisitProductToCheckoutLine(o));
 
   const checkoutProducts = [...cartWithQuantity, ...hydratedOrdered];
+
+  // Compute subtotal from the hydrated list so displayed rows and subtotal agree
+  const subTotal = checkoutProducts.reduce(
+    (acc, p) => acc + (p.quantity > 0 ? (p.adjusted_price ?? p.total_price) : 0),
+    0
+  );
 
   return (
     <>
