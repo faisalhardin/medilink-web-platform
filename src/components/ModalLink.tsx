@@ -34,7 +34,7 @@ export function ModalLink({ to, children, className = '', state }: ModalLinkProp
         // Ensure the path is absolute
         const absolutePath = to.startsWith('/') ? to : `/${to}`;
         const pathParts = absolutePath.split('/');
-        const id = pathParts[pathParts.length - 1];
+        const visitSerialNumber = pathParts[pathParts.length - 1];
         
         // Update URL without navigation
         window.history.pushState({...state}, '', absolutePath);
@@ -43,7 +43,7 @@ export function ModalLink({ to, children, className = '', state }: ModalLinkProp
         openModal(
             <Suspense fallback={<div>Loading...</div>}>
                  {React.createElement(Component as React.ComponentType<ModalComponentProps>, { 
-                    id,
+                    visitSerialNumber,
                     state,
                     isModal: true,
                     })}

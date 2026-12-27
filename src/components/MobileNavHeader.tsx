@@ -29,6 +29,11 @@ const getBreadcrumbLabel = async (pathname: string, t: (key: string) => string):
     return routeMap[pathname];
   }
 
+  // Handle visit detail and diagnosis, before the loop below matches '/'
+  if (pathname.startsWith('/visits/')) {
+    return t('patient.visit');
+  }
+
   // Handle journey-board with specific board ID
   if (pathname.startsWith('/journey-board/')) {
     const journeyBoards = await getJourneyBoardsCached();

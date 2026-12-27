@@ -1,14 +1,18 @@
 import { PatientVisitComponent } from '@components/PatientVisitDetail';
+import { VisitLookup } from '@components/VisitLookup';
 import { useRouteParams } from '../hooks/useRouteParams';
 
 interface PatientVisitDetailPageProps {
-  id?: string;
+  visitSerialNumber?: string;
   isModal?: boolean;
 }
 
 export default function PatientVisitDetailPage(props: PatientVisitDetailPageProps) {
-  const { id, isModal } = useRouteParams(props);
-  const visitId = id ? parseInt(id, 10) : 0;
+  const { visitSerialNumber, isModal } = useRouteParams(props);
 
-  return <PatientVisitComponent patientVisitId={visitId} isModal={Boolean(isModal)} />;
+  return (
+    <VisitLookup by="serial" value={visitSerialNumber}>
+      {(visit) => <PatientVisitComponent initialVisit={visit} isModal={Boolean(isModal)} />}
+    </VisitLookup>
+  );
 }

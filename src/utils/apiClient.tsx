@@ -13,6 +13,8 @@ declare module 'axios' {
     interface AxiosRequestConfig {
         /** Skip the global toast for 403/404; the caller shows its own UI for them. */
         skipErrorReport?: boolean;
+        /** Skip the global toast for every status; the caller shows its own UI for any failure. */
+        skipAllErrorReports?: boolean;
     }
 }
 
@@ -70,7 +72,8 @@ authedClient.interceptors.response.use(
                 !shouldSkipServicePointErrorReport(error) &&
                 !shouldSkipVisitRoomMoveErrorReport(error) &&
                 !shouldSkipNoteExistsErrorReport(error) &&
-                !isCallerHandledError(error)
+                !isCallerHandledError(error) &&
+                !error.config?.skipAllErrorReports
             ) {
                 showApiErrorReport(error);
             }

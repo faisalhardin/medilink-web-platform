@@ -9,6 +9,7 @@ import PatientDetail from "@pages/PatientDetail";
 import PatientRegistrationPage from "@pages/PatientRegistration";
 import PatientVisitDetailPage from "@pages/PatientVisitDetail";
 import DiagnosisPage from "@pages/Diagnosis";
+import LegacyVisitRedirect from "@pages/LegacyVisitRedirect";
 import EncounterPage from "@pages/Encounter";
 import GoogleLogin from "@pages/GoogleLogin";
 import TokenExpired from "@pages/TokenExpired";
@@ -18,6 +19,7 @@ import StaffPage from "@pages/Staff";
 import CompensationPage from "@pages/Compensation";
 import Forbidden from "@pages/Forbidden";
 import NotFound from "@pages/NotFound";
+import { visitDetailPath, visitDiagnosisPath } from "@utils/visitPaths";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useState, useEffect, type ComponentType } from "react";
 
@@ -102,14 +104,24 @@ const DefaultLayout = () => {
               <PatientRegistrationPage />
             </ProtectedRoute>
           } />
-          <Route path="/patient-visit/:id" element={
+          <Route path="/visits/:visitSerialNumber" element={
             <ProtectedRoute>
               <PatientVisitDetailPage />
             </ProtectedRoute>
           } />
-          <Route path="/patient-visit/:id/diagnosis" element={
+          <Route path="/visits/:visitSerialNumber/diagnosis" element={
             <ProtectedRoute>
               <DiagnosisPage />
+            </ProtectedRoute>
+          } />
+          <Route path="/patient-visit/:id" element={
+            <ProtectedRoute>
+              <LegacyVisitRedirect buildPath={visitDetailPath} />
+            </ProtectedRoute>
+          } />
+          <Route path="/patient-visit/:id/diagnosis" element={
+            <ProtectedRoute>
+              <LegacyVisitRedirect buildPath={visitDiagnosisPath} />
             </ProtectedRoute>
           } />
           <Route path="/encounter/:id" element={

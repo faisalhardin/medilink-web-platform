@@ -27,7 +27,7 @@ Models must match backend JSON tags. Path constants in `constants/constants.tsx`
 
 ## Routing (app paths, no `/v1`)
 Public: `/login`, `/token-expired`.
-Protected (wrap `ProtectedRoute`): `/`→`/institution`, `/patient`, `/patient-detail/:uuid`, `/patient-registration`, `/patient-visit/:id` (+ `/diagnosis`), `/encounter/:id`, `/journey-board/:boardID`, `/inventory`, `/product-replenishment`, `/recall`, `/staff`, `/payroll` (nested in `pages/Compensation.tsx`), `/compensation/*` redirects to `/payroll`, `/forbidden`, `*` NotFound.
+Protected (wrap `ProtectedRoute`): `/`→`/institution`, `/patient`, `/patient-detail/:uuid`, `/patient-registration`, `/visits/:visitSerialNumber` (+ `/diagnosis`; found by serial, then everything uses the visit's internal `id`), `/patient-visit/:id` (+ `/diagnosis`) looks up the internal id and redirects to `/visits/...`, `/encounter/:id`, `/journey-board/:boardID`, `/inventory`, `/product-replenishment`, `/recall`, `/staff`, `/payroll` (nested in `pages/Compensation.tsx`), `/compensation/*` redirects to `/payroll`, `/forbidden`, `*` NotFound.
 
 ## Auth invariants
 - Google OAuth (`@react-oauth/google` + `VITE_GOOGLE_CLIENT_ID`)

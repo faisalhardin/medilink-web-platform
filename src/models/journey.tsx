@@ -27,7 +27,7 @@ export type ServicePoints = {
 
 export type PatientVisitTask = {
     id: Id;
-    /** Visit number shown to staff, display only. Links and API calls use `id`. */
+    /** Visit number shown to staff and used in visit links. API calls after the lookup use `id`. */
     visit_serial_number?: number | null;
     columnId: Id;
     notes?: string;
