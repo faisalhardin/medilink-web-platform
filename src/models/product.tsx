@@ -98,10 +98,11 @@ export function isMarkedForRemoval(
   return orderedQty > 0 && Boolean(cart?.marked_for_removal);
 }
 
-/** Whether the cart differs from purchased qty (excludes sync-only qty-0 placeholders). */
+/** Whether the cart differs from purchased qty or price (excludes sync-only qty-0 placeholders). */
 export function hasCartPendingChange(
   cart: CheckoutProduct | undefined,
-  orderedQty: number
+  orderedQty: number,
+  orderedAdjustedPrice?: number
 ): boolean {
   const cartQty = cart?.quantity ?? 0;
   if (orderedQty === 0) {
@@ -114,7 +115,15 @@ export function hasCartPendingChange(
   if (cartQty === 0) {
     return false;
   }
-  return cartQty !== orderedQty;
+  // Quantity changed
+  if (cartQty !== orderedQty) {
+    return true;
+  }
+  // Price-only change: compare adjusted prices when quantity is unchanged
+  if (orderedAdjustedPrice !== undefined && cart?.adjusted_price !== undefined) {
+    return cart.adjusted_price !== orderedAdjustedPrice;
+  }
+  return false;
 }
 
 /** Strip client-only cart fields before API payloads. */
@@ -178,9 +187,10 @@ export function panelToOrderLine(
 ): CheckoutProduct | null {
   const orderedLine = resolveOrderedLine(panel, orderedProducts);
   const orderedQty = orderedLine?.quantity ?? 0;
+  const orderedAdjustedPrice = orderedLine?.adjusted_price;
   const cart = panel.cartProduct;
 
-  if (!hasCartPendingChange(cart, orderedQty)) {
+  if (!hasCartPendingChange(cart, orderedQty, orderedAdjustedPrice)) {
     return null;
   }
 

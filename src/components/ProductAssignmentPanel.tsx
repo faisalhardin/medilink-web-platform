@@ -85,16 +85,12 @@ const ProductQuantityPanel = ({
     return parseFloat(str.replace(/[^\d.-]/g, '')) || 0;
   };
 
-  // Update display value when adjusted price changes
+  // Update display value when adjusted price changes (only when not editing)
   useEffect(() => {
     if (!isEditingPrice) {
       setPriceDisplayValue(formatPrice(adjustedPrice));
     }
   }, [adjustedPrice, isEditingPrice]);
-
-  useEffect(() => {
-    setPriceDisplayValue(formatPrice(adjustedPrice));
-  }, [cartQuantity, isEditingPrice, adjustedPrice]);
 
   const handlePriceChange = (value: string) => {
     if (/^[\d,]*\.?\d*$/.test(value)) {
@@ -262,10 +258,11 @@ interface ProductGroupItemProps {
 function ProductGroupItem({ product, orderedProducts, renderPanel }: ProductGroupItemProps) {
   const orderedLine = resolveOrderedLine(product, orderedProducts);
   const orderedQty = orderedLine?.quantity ?? 0;
+  const orderedAdjustedPrice = orderedLine?.adjusted_price;
   const cartQty = product.cartProduct?.quantity ?? 0;
   const hasPurchased = orderedQty > 0;
   const cart = product.cartProduct;
-  const hasPendingChange = hasCartPendingChange(cart, orderedQty);
+  const hasPendingChange = hasCartPendingChange(cart, orderedQty, orderedAdjustedPrice);
   const isRemovePending = isMarkedForRemoval(cart, orderedQty);
   const quantityDiff = cartQty - orderedQty;
 
@@ -550,7 +547,8 @@ export const ProductAssignmentPanel = ({
     return productPanelList.filter((product) => {
       const orderedLine = resolveOrderedLine(product, orderedProducts);
       const orderedQty = orderedLine?.quantity ?? 0;
-      return orderedQty > 0 || hasCartPendingChange(product.cartProduct, orderedQty);
+      const orderedAdjustedPrice = orderedLine?.adjusted_price;
+      return orderedQty > 0 || hasCartPendingChange(product.cartProduct, orderedQty, orderedAdjustedPrice);
     });
   }, [productPanelList, orderedProducts]);
 
@@ -559,7 +557,8 @@ export const ProductAssignmentPanel = ({
       productGroups.some((product) => {
         const orderedLine = resolveOrderedLine(product, orderedProducts);
         const orderedQty = orderedLine?.quantity ?? 0;
-        return hasCartPendingChange(product.cartProduct, orderedQty);
+        const orderedAdjustedPrice = orderedLine?.adjusted_price;
+        return hasCartPendingChange(product.cartProduct, orderedQty, orderedAdjustedPrice);
       }),
     [productGroups, orderedProducts]
   );
@@ -628,6 +627,7 @@ export const ProductAssignmentPanel = ({
       p.id === productID ? { ...p, adjusted_price: adjustedPrice } : p
     );
     updateSelectedProducts(updatedProducts);
+    debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
   }
 
   const setQuantity = (id: number, quantity: number) => {
@@ -749,7 +749,7 @@ export const ProductAssignmentPanel = ({
               </ul>
             )}
           </div>
-          {hasPendingChanges && (
+          {(hasPendingChanges || orderedProducts.length > 0) && (
             <div className="mt-2">
               <button
                 type="button"
@@ -795,7 +795,7 @@ export const ProductAssignmentPanel = ({
           visitID={patientVisit.id}
           onClose={cartDrawer.closeDrawer}
           subTotal={cartProducts.reduce(
-            (acc, p) => acc + (p.quantity > 0 ? p.adjusted_price || p.total_price : 0),
+            (acc, p) => acc + (p.quantity > 0 ? (p.adjusted_price ?? p.total_price) : 0),
             0
           )}
           setQuantity={setQuantity}
