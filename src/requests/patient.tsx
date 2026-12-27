@@ -186,6 +186,24 @@ export async function UpdatePatientVisit(params:UpdatePatientVisitPayload): Prom
     }
   }
 
+/**
+ * Finds the visit a URL points to. The caller shows every failure in the page, so none reach
+ * the global error report. URL values are validated strings, sent as is.
+ */
+const lookUpVisit = async (path: string): Promise<GetPatientVisitDetailedResponse> => {
+    const response = await authedClient.get(
+        `${PATIENT_VISIT_PATH}/${path}`, {
+            withCredentials: true,
+            skipAllErrorReports: true,
+        }
+    );
+    return response.data.data;
+}
+
+export const LookUpVisitBySerial = (serial: string) => lookUpVisit(`serial/${serial}`);
+
+export const LookUpVisitByID = (id: string) => lookUpVisit(id);
+
 export const ListVisitsByParams = async (params:GetPatientVisitParam): Promise<PatientVisit[]> => {
     try {
         const response = await authedClient.get(
