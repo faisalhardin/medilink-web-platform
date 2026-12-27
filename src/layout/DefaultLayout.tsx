@@ -39,6 +39,22 @@ function DevInstitutionMock() {
   return Page ? <Page /> : null;
 }
 
+function DevCheckoutDrawerProof() {
+  const [Page, setPage] = useState<ComponentType | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void import("@pages/CheckoutDrawerProof").then((mod) => {
+      if (!cancelled) setPage(() => mod.default);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return Page ? <Page /> : null;
+}
+
 // import PatieVisitReg
 
 const CompensationRedirect = () => {
@@ -84,11 +100,14 @@ const DefaultLayout = () => {
             </ProtectedRoute>
           } />
           {import.meta.env.DEV && (
-            <Route path="/institution/mock" element={
-              <ProtectedRoute>
-                <DevInstitutionMock />
-              </ProtectedRoute>
-            } />
+            <>
+              <Route path="/institution/mock" element={
+                <ProtectedRoute>
+                  <DevInstitutionMock />
+                </ProtectedRoute>
+              } />
+              <Route path="/proof/checkout-drawer" element={<DevCheckoutDrawerProof />} />
+            </>
           )}
           <Route path="/patient" element={
             <ProtectedRoute>
