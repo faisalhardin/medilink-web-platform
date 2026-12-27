@@ -1,5 +1,29 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeIndonesianPhone } from './common';
+import { formatDateForLanguage, normalizeIndonesianPhone } from './common';
+
+describe('formatDateForLanguage', () => {
+  // Noon UTC: every timezone stays inside August, so the month name is stable.
+  const august = '2024-08-15T12:00:00.000Z';
+
+  it('uses Indonesian month names for an Indonesian UI language', () => {
+    expect(formatDateForLanguage(august, 'id')).toContain('Agu');
+    expect(formatDateForLanguage(august, 'id-ID')).toContain('Agu');
+  });
+
+  it('differs from the English output for the same instant', () => {
+    expect(formatDateForLanguage(august, 'en')).toContain('Aug');
+    expect(formatDateForLanguage(august, 'id')).not.toBe(formatDateForLanguage(august, 'en'));
+  });
+
+  it('falls back to English for any other language', () => {
+    expect(formatDateForLanguage(august, 'en-US')).toBe(formatDateForLanguage(august, 'en'));
+  });
+
+  it('returns an empty string for an unparsable date', () => {
+    expect(formatDateForLanguage('', 'id')).toBe('');
+    expect(formatDateForLanguage('not a date', 'en')).toBe('');
+  });
+});
 
 describe('normalizeIndonesianPhone', () => {
   describe('should normalize phone numbers starting with 0', () => {

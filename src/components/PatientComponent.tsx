@@ -7,7 +7,7 @@ import { DiagnosisEntry, PROGNOSIS_OPTIONS } from "@models/diagnosis";
 import { GetPatientParam, GetPatientVisitDetailedResponse, Patient, Patient as PatientModel, PatientVisit, PatientVisitDetail, PatientVisitsComponentProps, RegisterPatient as RegisterPatientModel } from "@models/patient";
 import { procedureCategoryLabel } from "@models/procedure";
 import { EditorComponent } from "./EditorComponent";
-import { isValidIndonesianNIK, isValidIndonesianPhone, normalizeIndonesianPhone } from "@utils/common";
+import { formatDateForLanguage, isValidIndonesianNIK, isValidIndonesianPhone, normalizeIndonesianPhone } from "@utils/common";
 import { noteHasContent, notesForEditor } from "@utils/noteContent";
 import { resolveRoomName, visitCurrentRoomName } from "@utils/noteRoomLabel";
 import { listServicePoints } from "@requests/servicePoint";
@@ -595,6 +595,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
     const [isLoadingDetail, setIsLoadingDetail] = useState(false);
     const [expandedProcedureKey, setExpandedProcedureKey] = useState<string | null>(null);
     const [roomNames, setRoomNames] = useState<Record<number, string>>({});
+    const [roomsReady, setRoomsReady] = useState(false);
     // Pagination states
     const [currentOffset, setCurrentOffset] = useState(offset || 0);
     const [hasMoreVisits, setHasMoreVisits] = useState(true);
@@ -712,32 +713,26 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
     }, [activeTab]);
 
     useEffect(() => {
-        if (!isInDrawer || !visitDetail) {
-            setRoomNames({});
-            return;
-        }
+        if (!isInDrawer) return;
         let cancelled = false;
-        // Archived rooms still label old notes, same as the visit page.
+        setRoomNames({});
+        setRoomsReady(false);
+        // One list call per drawer open; archived rooms still label old notes, same as the visit page.
         listServicePoints({ include_archived: true }, { skipErrorReport: true })
             .then((rooms) => {
                 if (cancelled) return;
                 const next: Record<number, string> = {};
                 for (const room of rooms) next[room.id] = room.name;
-                if (visitDetail.service_point_id && visitDetail.service_point_name) {
-                    next[visitDetail.service_point_id] = visitDetail.service_point_name;
-                }
-                if (visitDetail.service_point?.id && visitDetail.service_point.name) {
-                    next[visitDetail.service_point.id] = visitDetail.service_point.name;
-                }
                 setRoomNames(next);
+                setRoomsReady(true);
             })
             .catch(() => {
-                if (!cancelled) setRoomNames({});
+                if (!cancelled) setRoomsReady(true);
             });
         return () => {
             cancelled = true;
         };
-    }, [isInDrawer, visitDetail]);
+    }, [isInDrawer, patient_uuid]);
 
 
     // Helper function to format date
@@ -752,14 +747,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         });
     };
 
-    const formatDate = (dateString: string): string => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-        });
-    }
+    const formatDate = (dateString: string): string => formatDateForLanguage(dateString, i18n.language);
 
     // Helper function to format relative time
     const formatRelativeTime = (dateString: string): string => {
@@ -813,13 +801,20 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
         return sameDay ? time : `${formatDate(dateString)}, ${time}`;
     };
 
-    const journeyPointRoomLabel = (roomId?: number): string => {
-        const currentRoomId = visitDetail?.service_point_id;
-        const currentRoomName = visitDetail ? visitCurrentRoomName(visitDetail) : '';
-        const name = resolveRoomName(roomId, roomNames, currentRoomId, currentRoomName);
+    const journeyPointRoomLabel = (note: PatientVisitDetail): string => {
+        const roomId = note.service_point_id;
+        const name = resolveRoomName(
+            note.service_point_name,
+            roomId,
+            roomNames,
+            visitDetail?.service_point_id,
+            visitDetail ? visitCurrentRoomName(visitDetail) : '',
+        );
         if (name) return t('patient.noteTakenInRoom', { name });
         if (!roomId) return t('patient.noteRoomUnknown');
-        return t('patient.noteRoomFallback', { id: roomId });
+        // Room list still in flight: the `·` join drops an empty segment, so no label flashes.
+        if (!roomsReady) return '';
+        return t('patient.noteRoomUnnamed');
     };
 
     const visitWall = useMemo(() => {
@@ -1240,7 +1235,7 @@ export const PatientVisitsComponent = ({ patient_uuid, limit, offset, patient, i
                                                         {journeyPoint.name_mst_journey_point}
                                                     </h5>
                                                     <p className="mt-0.5 text-[12px] text-[#5C6B80]">
-                                                        {[formatCarePathTime(journeyPoint?.create_time || ''), journeyPointRoomLabel(journeyPoint.service_point_id)]
+                                                        {[formatCarePathTime(journeyPoint?.create_time || ''), journeyPointRoomLabel(journeyPoint)]
                                                             .filter(Boolean)
                                                             .join(' · ')}
                                                     </p>
