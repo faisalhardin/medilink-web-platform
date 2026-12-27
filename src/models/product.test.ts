@@ -109,15 +109,25 @@ describe('hasCartPendingChange', () => {
       expect(hasCartPendingChange(cart, 2, 0)).toBe(false);
     });
 
-    it('returns false when orderedAdjustedPrice is undefined (backward compat)', () => {
+    it('returns false when orderedEffectivePrice is undefined (backward compat)', () => {
       const cart = makeCart({ quantity: 2, adjusted_price: 15000 });
       expect(hasCartPendingChange(cart, 2, undefined)).toBe(false);
     });
 
-    it('returns false when cart.adjusted_price is undefined', () => {
-      const cart = makeCart({ quantity: 2 });
+    it('falls back to total_price when cart.adjusted_price is undefined', () => {
+      const cart = makeCart({ quantity: 2, total_price: 20000 });
       delete (cart as Partial<CheckoutProduct>).adjusted_price;
+      // cart effective price is total_price (20000), which matches ordered
       expect(hasCartPendingChange(cart, 2, 20000)).toBe(false);
+      // but differs from a different ordered price
+      expect(hasCartPendingChange(cart, 2, 15000)).toBe(true);
+    });
+
+    it('detects first-time price edit when orderedLine.adjusted_price was undefined', () => {
+      // Ordered item with adjusted_price undefined, effective price is total_price
+      const orderedEffectivePrice = 20000; // from orderedLine.total_price
+      const cart = makeCart({ quantity: 2, adjusted_price: 15000 }); // user edited to 15000
+      expect(hasCartPendingChange(cart, 2, orderedEffectivePrice)).toBe(true);
     });
 
     it('detects price change even when quantity also changed', () => {
@@ -200,6 +210,32 @@ describe('panelToOrderLine', () => {
     const result = panelToOrderLine(panel, [ordered]);
     expect(result).not.toBeNull();
     expect(result).not.toHaveProperty('marked_for_removal');
+  });
+
+  it('detects first-time price edit when orderedLine.adjusted_price is undefined', () => {
+    const cart = makeCart({ quantity: 2, adjusted_price: 15000 });
+    // Simulate ordered line where adjusted_price was never set (undefined)
+    // Effective price should fall back to total_price
+    const ordered = makeOrdered({ quantity: 2, total_price: 20000 });
+    // @ts-expect-error - Testing undefined adjusted_price scenario
+    ordered.adjusted_price = undefined;
+    const panel = makePanel(cart, ordered);
+
+    const result = panelToOrderLine(panel, [ordered]);
+    expect(result).not.toBeNull();
+    expect(result?.quantity).toBe(2);
+    expect(result?.adjusted_price).toBe(15000);
+  });
+
+  it('returns null when cart price matches orderedLine.total_price (adjusted_price undefined)', () => {
+    const cart = makeCart({ quantity: 2, adjusted_price: 20000 });
+    const ordered = makeOrdered({ quantity: 2, total_price: 20000 });
+    // @ts-expect-error - Testing undefined adjusted_price scenario
+    ordered.adjusted_price = undefined;
+    const panel = makePanel(cart, ordered);
+
+    const result = panelToOrderLine(panel, [ordered]);
+    expect(result).toBeNull();
   });
 });
 

@@ -102,7 +102,7 @@ export function isMarkedForRemoval(
 export function hasCartPendingChange(
   cart: CheckoutProduct | undefined,
   orderedQty: number,
-  orderedAdjustedPrice?: number
+  orderedEffectivePrice?: number
 ): boolean {
   const cartQty = cart?.quantity ?? 0;
   if (orderedQty === 0) {
@@ -119,9 +119,12 @@ export function hasCartPendingChange(
   if (cartQty !== orderedQty) {
     return true;
   }
-  // Price-only change: compare adjusted prices when quantity is unchanged
-  if (orderedAdjustedPrice !== undefined && cart?.adjusted_price !== undefined) {
-    return cart.adjusted_price !== orderedAdjustedPrice;
+  // Price-only change: compare effective prices when quantity is unchanged.
+  // orderedEffectivePrice should be (orderedLine.adjusted_price ?? orderedLine.total_price).
+  // cart.adjusted_price may be undefined/null on first edit, so normalize to effective cart price.
+  const cartEffectivePrice = cart?.adjusted_price ?? cart?.total_price ?? (cartQty * (cart?.price ?? 0));
+  if (orderedEffectivePrice != null && cartEffectivePrice != null) {
+    return cartEffectivePrice !== orderedEffectivePrice;
   }
   return false;
 }
@@ -187,10 +190,10 @@ export function panelToOrderLine(
 ): CheckoutProduct | null {
   const orderedLine = resolveOrderedLine(panel, orderedProducts);
   const orderedQty = orderedLine?.quantity ?? 0;
-  const orderedAdjustedPrice = orderedLine?.adjusted_price;
+  const orderedEffectivePrice = orderedLine?.adjusted_price ?? orderedLine?.total_price;
   const cart = panel.cartProduct;
 
-  if (!hasCartPendingChange(cart, orderedQty, orderedAdjustedPrice)) {
+  if (!hasCartPendingChange(cart, orderedQty, orderedEffectivePrice)) {
     return null;
   }
 

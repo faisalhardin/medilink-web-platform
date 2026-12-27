@@ -258,11 +258,11 @@ interface ProductGroupItemProps {
 function ProductGroupItem({ product, orderedProducts, renderPanel }: ProductGroupItemProps) {
   const orderedLine = resolveOrderedLine(product, orderedProducts);
   const orderedQty = orderedLine?.quantity ?? 0;
-  const orderedAdjustedPrice = orderedLine?.adjusted_price;
+  const orderedEffectivePrice = orderedLine?.adjusted_price ?? orderedLine?.total_price;
   const cartQty = product.cartProduct?.quantity ?? 0;
   const hasPurchased = orderedQty > 0;
   const cart = product.cartProduct;
-  const hasPendingChange = hasCartPendingChange(cart, orderedQty, orderedAdjustedPrice);
+  const hasPendingChange = hasCartPendingChange(cart, orderedQty, orderedEffectivePrice);
   const isRemovePending = isMarkedForRemoval(cart, orderedQty);
   const quantityDiff = cartQty - orderedQty;
 
@@ -547,8 +547,8 @@ export const ProductAssignmentPanel = ({
     return productPanelList.filter((product) => {
       const orderedLine = resolveOrderedLine(product, orderedProducts);
       const orderedQty = orderedLine?.quantity ?? 0;
-      const orderedAdjustedPrice = orderedLine?.adjusted_price;
-      return orderedQty > 0 || hasCartPendingChange(product.cartProduct, orderedQty, orderedAdjustedPrice);
+      const orderedEffectivePrice = orderedLine?.adjusted_price ?? orderedLine?.total_price;
+      return orderedQty > 0 || hasCartPendingChange(product.cartProduct, orderedQty, orderedEffectivePrice);
     });
   }, [productPanelList, orderedProducts]);
 
@@ -557,8 +557,8 @@ export const ProductAssignmentPanel = ({
       productGroups.some((product) => {
         const orderedLine = resolveOrderedLine(product, orderedProducts);
         const orderedQty = orderedLine?.quantity ?? 0;
-        const orderedAdjustedPrice = orderedLine?.adjusted_price;
-        return hasCartPendingChange(product.cartProduct, orderedQty, orderedAdjustedPrice);
+        const orderedEffectivePrice = orderedLine?.adjusted_price ?? orderedLine?.total_price;
+        return hasCartPendingChange(product.cartProduct, orderedQty, orderedEffectivePrice);
       }),
     [productGroups, orderedProducts]
   );
@@ -749,7 +749,7 @@ export const ProductAssignmentPanel = ({
               </ul>
             )}
           </div>
-          {(hasPendingChanges || orderedProducts.length > 0) && (
+          {(hasPendingChanges || orderedProducts.some(o => o.quantity > 0)) && (
             <div className="mt-2">
               <button
                 type="button"
