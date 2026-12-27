@@ -116,10 +116,12 @@ function TaskCard({ task, deleteTask, roomClearedFlash }: Props) {
       </ModalLink>
 
       <div className="relative mb-2 flex w-full items-start justify-between max-sm:contents">
-        <div className="rounded-full bg-[#E8F1FF] px-2 py-0.5 text-xs font-semibold text-[#0B57D0] max-sm:row-span-2 max-sm:self-start">
-          #{task.id}
-        </div>
-        <div className="relative z-20 max-sm:col-start-3 max-sm:row-start-2 max-sm:justify-self-end">
+        {task.visit_serial_number != null && (
+          <div className="rounded-full bg-[#E8F1FF] px-2 py-0.5 text-xs font-semibold text-[#0B57D0] max-sm:row-span-2 max-sm:self-start">
+            #{task.visit_serial_number}
+          </div>
+        )}
+        <div className="relative z-20 ml-auto max-sm:col-start-3 max-sm:row-start-2 max-sm:justify-self-end">
           <TaskCardDropDown taskId={task.id} deleteTask={deleteTask} />
         </div>
       </div>

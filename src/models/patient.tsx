@@ -47,6 +47,8 @@ export interface GetPatientParam extends CommonQueryParams {
 
 export interface GetPatientVisitDetailedResponse {
   id: number;
+  /** Visit number shown to staff, display only. Links and API calls use `id`. */
+  visit_serial_number?: number | null;
   action: string;
   status: string;
   notes: string;
@@ -74,6 +76,8 @@ export interface GetPatientVisitDetailedResponse {
 
 export interface PatientVisit {
   id: number;
+  /** Visit number shown to staff, display only. Links and API calls use `id`. */
+  visit_serial_number?: number | null;
   action: string;
   status: string;
   /** SATUSEHAT encounter sync state (SH-4). Not staff-writable visit.status. */

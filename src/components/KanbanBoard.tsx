@@ -40,13 +40,14 @@ import {
 import { useTranslation } from "react-i18next";
 
 // Function to map PatientVisit to PatientVisitTask
-function mapPatientVisitsToTasks(visits: PatientVisit[]): PatientVisitTask[] {
+export function mapPatientVisitsToTasks(visits: PatientVisit[]): PatientVisitTask[] {
   return visits.map((visit) => {
 
 
     const columnId = visit.journey_point_id;
     const patientVisitTask: PatientVisitTask = {
       id: visit.id,
+      visit_serial_number: visit.visit_serial_number,
       notes: visit.notes,
       status: visit.status,
       encounter_sync_status: visit.encounter_sync_status,
