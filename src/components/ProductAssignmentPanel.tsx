@@ -13,6 +13,7 @@ import {
   hasCartPendingChange,
   isMarkedForRemoval,
   resolveOrderedLine,
+  trxVisitProductToCheckoutLine,
   visitProductOrderPostPayload,
 } from '@models/product';
 import { debounce } from 'lodash';
@@ -827,9 +828,19 @@ const ProductOrderConfirmation = ({
   setAdjustedPrice,
   deleteProduct,
 }: ProductOrderConfirmationProps) => {
-  const checkoutProducts = products.filter(
+  // Filter cart products that have quantity > 0 or are marked for removal
+  const cartWithQuantity = products.filter(
     (p) => p.quantity > 0 || (Boolean(p.marked_for_removal) && p.quantity === 0)
   );
+
+  // Hydrate ordered products (quantity > 0) that have no positive cart line,
+  // so the drawer shows existing orders even when product_cart is empty/stale
+  const cartProductIds = new Set(cartWithQuantity.map((p) => Number(p.id)));
+  const hydratedOrdered = orderedProducts
+    .filter((o) => o.quantity > 0 && !cartProductIds.has(Number(o.id_trx_institution_product)))
+    .map((o) => trxVisitProductToCheckoutLine(o));
+
+  const checkoutProducts = [...cartWithQuantity, ...hydratedOrdered];
 
   return (
     <>
