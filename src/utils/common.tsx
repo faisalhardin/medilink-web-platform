@@ -71,9 +71,16 @@ export const convertProductToCheckoutProduct = (p: Product): CheckoutProduct => 
     is_treatment: p.is_treatment,
   }
 }
-export const convertProductsToCheckoutProducts = (product: Product[]): CheckoutProduct[] => {
-  return product.map(p => (convertProductToCheckoutProduct(p)));
-}
+/** Saved `product_cart` lines keep their stored prices; only missing values are derived. */
+export const savedCartToCheckoutLines = (cart: CheckoutProduct[]): CheckoutProduct[] =>
+  cart.map((p) => {
+    const listTotal = p.price * p.quantity;
+    return {
+      ...p,
+      total_price: p.total_price ?? listTotal,
+      adjusted_price: p.adjusted_price ?? p.total_price ?? listTotal,
+    };
+  });
 
 export const formatPrice = (num: number, currency: string = "IDR"): string => {
     return new Intl.NumberFormat("id-ID", {

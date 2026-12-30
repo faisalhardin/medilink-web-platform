@@ -46,6 +46,8 @@ export interface ProductQuantityPanelProps {
   markedForRemoval?: boolean;
   price: number;
   adjustedPrice: number;
+  /** Pending price, shown next to the struck-through ordered price on the read-only row. */
+  newPrice?: number;
   variant: ProductPanelVariant;
   embedded?: boolean;
   decrementQuantity: () => void;
@@ -61,6 +63,7 @@ export const ProductQuantityPanel = ({
   unitType,
   cartQuantity,
   adjustedPrice,
+  newPrice,
   orderedQuantity,
   markedForRemoval = false,
   variant,
@@ -213,7 +216,15 @@ export const ProductQuantityPanel = ({
               />
             </div>
           ) : (
-            <span className="font-medium text-gray-700 whitespace-nowrap text-[10px]">{formatPrice(adjustedPrice)}</span>
+            <span className="font-medium text-gray-700 whitespace-nowrap text-[10px]">
+              {isReadOnly && newPrice !== undefined && newPrice !== adjustedPrice ? (
+                <>
+                  <del className="text-gray-400">{formatPrice(adjustedPrice)}</del> → {formatPrice(newPrice)}
+                </>
+              ) : (
+                formatPrice(adjustedPrice)
+              )}
+            </span>
           )}
           {!isReadOnly && (
             <button
@@ -706,6 +717,7 @@ export const ProductAssignmentPanel = ({
         markedForRemoval={isMarkedForRemoval(product.cartProduct, orderedQty)}
         price={price}
         adjustedPrice={variant === 'current' ? orderedValue : cartValue}
+        newPrice={cartQty > 0 ? cartValue : undefined}
         setAdjustedPrice={(adjustedPrice: number) => {
           setAdjustedPrice(product.product_id, adjustedPrice);
         }}

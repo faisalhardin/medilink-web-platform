@@ -9,7 +9,7 @@ import { UnsavedNotesModal } from './UnsavedNotesModal';
 import { ProductAssignmentPanel } from './ProductAssignmentPanel';
 import { CheckoutProduct, TrxVisitProduct, } from '@models/product';
 import { ListOrderedProduct, OrderProduct } from '@requests/products';
-import { convertProductsToCheckoutProducts } from '@utils/common'
+import { savedCartToCheckoutLines } from '@utils/common'
 import { GetJourneyPoints } from '@requests/journey';
 import { JourneyPoint } from '@models/journey';
 import { t } from 'i18next';
@@ -88,7 +88,7 @@ export const PatientVisitComponent = ({ initialVisit, isModal = false }: Patient
     const [patientVisit, setPatientVisit] = useState<PatientVisit>(initialVisit);
     const [patient, setPatient] = useState<Patient>(initialVisit.patient);
     const [trxProduct, setTrxProduct] = useState<TrxVisitProduct[]>([]);
-    const [selectedProducts, setSelectedProducts] = useState<CheckoutProduct[]>(convertProductsToCheckoutProducts(patientVisit.product_cart || []));
+    const [selectedProducts, setSelectedProducts] = useState<CheckoutProduct[]>(savedCartToCheckoutLines(patientVisit.product_cart || []));
     const [isPatientInfoOpen, setIsPatientInfoOpen] = useState(false);
     const [recallRefreshKey, setRecallRefreshKey] = useState(0);
     const [notesDirty, setNotesDirty] = useState(false);
@@ -241,7 +241,7 @@ export const PatientVisitComponent = ({ initialVisit, isModal = false }: Patient
                 setJourneyPointTab(tabs.journeyPointTabs);
                 setVisitDetails(detailedVisit.patient_journeypoints);
                 setPatient(detailedVisit.patient);
-                setSelectedProducts(convertProductsToCheckoutProducts(detailedVisit.product_cart || []));
+                setSelectedProducts(savedCartToCheckoutLines(detailedVisit.product_cart || []));
             }
         } catch (error) {
             console.error("Error fetching data:", error);
@@ -365,7 +365,7 @@ export const PatientVisitComponent = ({ initialVisit, isModal = false }: Patient
             const fresh = await GetPatientVisitDetailedByID(patientVisitId);
             if (fresh !== undefined) {
                 setPatientVisit(fresh);
-                setSelectedProducts(convertProductsToCheckoutProducts(fresh.product_cart || []));
+                setSelectedProducts(savedCartToCheckoutLines(fresh.product_cart || []));
             }
         } catch (error) {
             console.error("Failed to create visit:", error);

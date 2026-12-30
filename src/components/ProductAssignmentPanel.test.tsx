@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatientVisit } from '@models/patient';
 import type { CheckoutProduct, TrxVisitProduct } from '@models/product';
 import { UpdatePatientVisit } from '@requests/patient';
+import { savedCartToCheckoutLines } from '@utils/common';
 import { ProductAssignmentPanel } from './ProductAssignmentPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,8 +40,16 @@ const ordered = (id: number, quantity: number): TrxVisitProduct => ({
 const signature = (lines: CheckoutProduct[]) =>
   JSON.stringify(lines.map((l) => [l.id, l.quantity, l.adjusted_price]));
 
-function Harness({ orderedProducts }: { orderedProducts: TrxVisitProduct[] }) {
-  const [cart, setCart] = useState<CheckoutProduct[]>([]);
+function Harness({
+  orderedProducts,
+  savedCart = [],
+  onAssign = () => {},
+}: {
+  orderedProducts: TrxVisitProduct[];
+  savedCart?: CheckoutProduct[];
+  onAssign?: (lines: CheckoutProduct[]) => void;
+}) {
+  const [cart, setCart] = useState(() => savedCartToCheckoutLines(savedCart));
   return (
     <ProductAssignmentPanel
       patientVisit={{ id: 1 } as PatientVisit}
@@ -50,7 +59,7 @@ function Harness({ orderedProducts }: { orderedProducts: TrxVisitProduct[] }) {
       updateSelectedProducts={(next) =>
         setCart((prev) => (signature(prev) === signature(next) ? prev : next))
       }
-      onAssignProduct={() => {}}
+      onAssignProduct={onAssign}
       updatedOrderedProduct={() => {}}
     />
   );
@@ -134,5 +143,34 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     expect(await savedCart()).toContainEqual(
       expect.objectContaining({ id: 2, quantity: 2, adjusted_price: 1500 })
     );
+  });
+
+  it('keeps a saved custom price on load and at checkout', () => {
+    const onAssign = vi.fn();
+    const line = { ...ordered(1, 2), total_price: 2000, adjusted_price: 4000 };
+    const saved = { id: 1, name: 'Item 1', unit_type: 'pcs', price: 1000, quantity: 2, total_price: 2000, adjusted_price: 4000 };
+    act(() =>
+      root.render(<Harness orderedProducts={[line]} savedCart={[saved]} onAssign={onAssign} />)
+    );
+    act(() => container.querySelector<HTMLButtonElement>('li button')!.click());
+
+    expect(container.textContent).not.toContain('2.000');
+    expect(container.querySelector('del')).toBeNull();
+
+    act(() => orderButton()!.click());
+    act(() =>
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent === 'product.checkout')!
+        .click()
+    );
+    expect(onAssign.mock.lastCall![0]).toEqual([expect.objectContaining({ id: 1, adjusted_price: 4000 })]);
+  });
+
+  it('shows the ordered and the new price after a price edit', () => {
+    const saved = { id: 1, name: 'Item 1', unit_type: 'pcs', price: 1000, quantity: 3, total_price: 3000, adjusted_price: 2500 };
+    act(() => root.render(<Harness orderedProducts={[ordered(1, 3)]} savedCart={[saved]} />));
+
+    expect(container.querySelector('del')!.textContent).toContain('3.000');
+    expect(container.querySelector('li')!.textContent).toContain('2.500');
   });
 });
