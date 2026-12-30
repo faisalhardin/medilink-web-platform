@@ -13,8 +13,9 @@ import {
   hasCartPendingChange,
   isMarkedForRemoval,
   resolveOrderedLine,
-  trxVisitProductToCheckoutLine,
   visitProductOrderPostPayload,
+  withOrderedLine,
+  checkoutDrawerLines,
 } from '@models/product';
 import { debounce } from 'lodash';
 import { UpdatePatientVisit } from '@requests/patient';
@@ -81,9 +82,9 @@ export const ProductQuantityPanel = ({
   const quantityDiff = cartQuantity - orderedQuantity;
   const showPriceEdit = variant === 'checkout';
 
-  // Parse formatted price back to number
+  // Whole rupiah: "." is the id-ID thousands separator
   const parsePrice = (str: string): number => {
-    return parseFloat(str.replace(/[^\d.-]/g, '')) || 0;
+    return Number(str.replace(/\./g, '')) || 0;
   };
 
   // Update display value when adjusted price changes (only when not editing)
@@ -94,7 +95,7 @@ export const ProductQuantityPanel = ({
   }, [adjustedPrice, isEditingPrice]);
 
   const handlePriceChange = (value: string) => {
-    if (/^[\d,]*\.?\d*$/.test(value)) {
+    if (/^[\d.]*$/.test(value)) {
       setPriceDisplayValue(value);
       setAdjustedPrice(parsePrice(value));
     }
@@ -102,7 +103,7 @@ export const ProductQuantityPanel = ({
 
   const handlePriceInputFocus = () => {
     setIsEditingPrice(true);
-    setPriceDisplayValue(adjustedPrice.toString());
+    setPriceDisplayValue(Math.round(adjustedPrice).toString());
   };
 
   // Compact shared row shell for narrow side panel and drawer.
@@ -489,10 +490,11 @@ export const ProductAssignmentPanel = ({
 
   const addProduct = (product: Product): CheckoutProduct[] => {
     // Check if product already exists in the list
-    const existingProductIndex = cartProducts.findIndex(p => p.id === product.id);
+    const cartLines = withOrderedLine(cartProducts, orderedProducts, product.id);
+    const existingProductIndex = cartLines.findIndex(p => p.id === product.id);
     if (existingProductIndex >= 0) {
       // Product exists, update its quantity
-      const updatedProducts = [...cartProducts];
+      const updatedProducts = [...cartLines];
       const existingProduct = updatedProducts[existingProductIndex];
       updatedProducts[existingProductIndex] = {
         ...existingProduct,
@@ -575,7 +577,7 @@ export const ProductAssignmentPanel = ({
     quantity: number,
     options?: { markForRemoval?: boolean }
   ): CheckoutProduct[] =>
-    cartProducts.map((p) => {
+    withOrderedLine(cartProducts, orderedProducts, id).map((p) => {
       if (p.id !== id) return p;
       const markForRemoval = options?.markForRemoval ?? false;
       return {
@@ -587,7 +589,7 @@ export const ProductAssignmentPanel = ({
     });
 
   const incrementQuantity = (id: number) => {
-    const updatedProducts = cartProducts.map(p => {
+    const updatedProducts = withOrderedLine(cartProducts, orderedProducts, id).map(p => {
       if (p.id === id) {
         const newQuantity = (p.quantity || 0) + 1;
         return {
@@ -609,7 +611,7 @@ export const ProductAssignmentPanel = ({
     const ordered = orderedProducts.find(
       (o) => Number(o.id_trx_institution_product) === Number(id)
     );
-    const updatedProducts = cartProducts.map((p) => {
+    const updatedProducts = withOrderedLine(cartProducts, orderedProducts, id).map((p) => {
       if (p.id !== id || !p.quantity) return p;
       const newQuantity = Math.max(0, p.quantity - 1);
       const markForRemoval = Boolean(ordered && newQuantity === 0);
@@ -625,34 +627,12 @@ export const ProductAssignmentPanel = ({
   };
 
   const setAdjustedPrice = (productID: number, adjustedPrice: number) => {
-    const existing = cartProducts.find((p) => p.id === productID);
-    const ordered = orderedProducts.find(
-      (o) => Number(o.id_trx_institution_product) === productID
+    const lines = withOrderedLine(cartProducts, orderedProducts, productID);
+    if (!lines.some((p) => p.id === productID)) return;
+
+    const updatedProducts = lines.map((p) =>
+      p.id === productID ? { ...p, adjusted_price: adjustedPrice } : p
     );
-
-    let updatedProducts: CheckoutProduct[];
-
-    // If cart has no entry or only a sync placeholder (qty 0 && !marked_for_removal),
-    // upsert from the ordered line to preserve its quantity
-    if (!existing || (existing.quantity === 0 && !existing.marked_for_removal && ordered)) {
-      const baseLine = ordered
-        ? trxVisitProductToCheckoutLine(ordered)
-        : existing ?? { id: productID, quantity: 0, name: '', unit_type: '', price: 0, total_price: 0 };
-      const upsertedLine = { ...baseLine, adjusted_price: adjustedPrice };
-
-      if (existing) {
-        updatedProducts = cartProducts.map((p) =>
-          p.id === productID ? upsertedLine : p
-        );
-      } else {
-        updatedProducts = [...cartProducts, upsertedLine];
-      }
-    } else {
-      updatedProducts = cartProducts.map((p) =>
-        p.id === productID ? { ...p, adjusted_price: adjustedPrice } : p
-      );
-    }
-
     updateSelectedProducts(updatedProducts);
     debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
   }
@@ -849,19 +829,8 @@ const ProductOrderConfirmation = ({
   setAdjustedPrice,
   deleteProduct,
 }: ProductOrderConfirmationProps) => {
-  // Filter cart products that have quantity > 0 or are marked for removal
-  const cartWithQuantity = products.filter(
-    (p) => p.quantity > 0 || (Boolean(p.marked_for_removal) && p.quantity === 0)
-  );
-
-  // Hydrate ordered products (quantity > 0) that have no positive cart line,
-  // so the drawer shows existing orders even when product_cart is empty/stale
-  const cartProductIds = new Set(cartWithQuantity.map((p) => Number(p.id)));
-  const hydratedOrdered = orderedProducts
-    .filter((o) => o.quantity > 0 && !cartProductIds.has(Number(o.id_trx_institution_product)))
-    .map((o) => trxVisitProductToCheckoutLine(o));
-
-  const checkoutProducts = [...cartWithQuantity, ...hydratedOrdered];
+  // Includes existing orders even when product_cart is empty/stale
+  const checkoutProducts = checkoutDrawerLines(products, orderedProducts);
 
   // Compute subtotal from the hydrated list so displayed rows and subtotal agree
   const subTotal = checkoutProducts.reduce(

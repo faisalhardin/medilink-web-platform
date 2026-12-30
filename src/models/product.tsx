@@ -155,6 +155,40 @@ export function trxVisitProductToCheckoutLine(o: TrxVisitProduct): CheckoutProdu
 }
 
 /**
+ * An ordered line the user has not touched sits in the cart as a qty-0 placeholder (or not at all).
+ * Swap in the purchased snapshot so edits start from the ordered quantity and price.
+ */
+export function withOrderedLine(
+  cartProducts: CheckoutProduct[],
+  orderedProducts: TrxVisitProduct[],
+  id: number
+): CheckoutProduct[] {
+  const ordered = orderedProducts.find((o) => Number(o.id_trx_institution_product) === Number(id));
+  if (!ordered || ordered.quantity <= 0) return cartProducts;
+
+  const existing = cartProducts.find((p) => Number(p.id) === Number(id));
+  if (existing && (existing.quantity > 0 || existing.marked_for_removal)) return cartProducts;
+
+  const line = trxVisitProductToCheckoutLine(ordered);
+  return existing
+    ? cartProducts.map((p) => (p === existing ? line : p))
+    : [...cartProducts, line];
+}
+
+/** Checkout drawer rows, in cart order so a row does not move when it is first edited. */
+export function checkoutDrawerLines(
+  cartProducts: CheckoutProduct[],
+  orderedProducts: TrxVisitProduct[]
+): CheckoutProduct[] {
+  return orderedProducts
+    .reduce(
+      (lines, o) => withOrderedLine(lines, orderedProducts, o.id_trx_institution_product),
+      cartProducts
+    )
+    .filter((p) => p.quantity > 0 || Boolean(p.marked_for_removal));
+}
+
+/**
  * PATCH /v1/visit/:id — `product_cart` must retain existing purchased lines.
  * Positive, non-removal cart lines win; any ordered line with qty > 0 not covered
  * (e.g. merge placeholder qty 0) is re-included from the visit snapshot so the backend does not drop it.

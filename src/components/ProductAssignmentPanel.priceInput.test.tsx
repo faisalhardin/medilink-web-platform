@@ -205,18 +205,28 @@ describe('ProductQuantityPanel price input focus/type/blur behavior', () => {
     expect(input.value).toBe(valueBefore);
   });
 
-  it('allows decimal point in value', async () => {
+  it('reads "." as the thousands separator', async () => {
     const onPriceChange = vi.fn();
-
-    await act(async () => {
-      root.render(<ProductQuantityPanelTestWrapper initialPrice={15000} onPriceChange={onPriceChange} />);
+    act(() => {
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={30000} onPriceChange={onPriceChange} />);
     });
 
     await focusInput();
-    await typeValue('150.50');
+    await typeValue('150.000');
 
-    const input = getPriceInput();
-    expect(input.value).toBe('150.50');
-    expect(onPriceChange).toHaveBeenCalledWith(150.5);
+    expect(onPriceChange).toHaveBeenLastCalledWith(150000);
+  });
+
+  it('ignores a comma so "150,000" cannot become 150', async () => {
+    const onPriceChange = vi.fn();
+    act(() => {
+      root.render(<ProductQuantityPanelTestWrapper initialPrice={30000} onPriceChange={onPriceChange} />);
+    });
+
+    await focusInput();
+    await typeValue('150,');
+
+    expect(onPriceChange).not.toHaveBeenCalled();
+    expect(getPriceInput().value).toBe('30000');
   });
 });
