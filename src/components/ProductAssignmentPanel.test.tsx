@@ -128,6 +128,8 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     });
 
     expect(names()).toEqual(before);
+    // a price-only change has no quantity badge
+    expect(Array.from(container.querySelectorAll('span')).some((s) => s.textContent === '0')).toBe(false);
     expect(document.activeElement).toBe(input);
     expect(await savedCart()).toContainEqual(
       expect.objectContaining({ id: 2, quantity: 2, adjusted_price: 1500 })
