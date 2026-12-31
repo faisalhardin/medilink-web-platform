@@ -1,4 +1,4 @@
-import { CheckoutProduct, Product } from "@models/product";
+import { CheckoutProduct, lineTotal, Product } from "@models/product";
 
 /**
  * Generically merges two arrays of objects based on a common ID field
@@ -65,15 +65,19 @@ export const convertProductToCheckoutProduct = (p: Product): CheckoutProduct => 
     total_price: p.price * (p.quantity>=0 ? p.quantity:0),
     discount_rate: 0,
     discount_price: 0,
-    adjusted_price: p.price * p.quantity,
     unit_type: p.unit_type,
     is_item: p.is_item,
     is_treatment: p.is_treatment,
   }
 }
-export const convertProductsToCheckoutProducts = (product: Product[]): CheckoutProduct[] => {
-  return product.map(p => (convertProductToCheckoutProduct(p)));
-}
+/** Saved `product_cart` lines keep their stored prices; only missing values are derived. */
+export const savedCartToCheckoutLines = (cart: CheckoutProduct[]): CheckoutProduct[] =>
+  cart.map((p) => ({
+    ...p,
+    total_price: p.total_price ?? lineTotal(p, p.quantity),
+    // The API returns null for a line with no custom price.
+    adjusted_price: p.adjusted_price ?? undefined,
+  }));
 
 export const formatPrice = (num: number, currency: string = "IDR"): string => {
     return new Intl.NumberFormat("id-ID", {

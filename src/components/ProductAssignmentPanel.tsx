@@ -14,6 +14,10 @@ import {
   isMarkedForRemoval,
   resolveOrderedLine,
   visitProductOrderPostPayload,
+  restoreOrderedPrices,
+  withOrderedLine,
+  withQuantity,
+  checkoutDrawerLines,
 } from '@models/product';
 import { debounce } from 'lodash';
 import { UpdatePatientVisit } from '@requests/patient';
@@ -34,9 +38,9 @@ interface ProductAssignmentPanelProps {
   updatedOrderedProduct: (product: TrxVisitProduct[]) => void;
 }
 
-type ProductPanelVariant = 'current' | 'pending' | 'checkout';
+export type ProductPanelVariant = 'current' | 'pending' | 'checkout';
 
-interface ProductQuantityPanelProps {
+export interface ProductQuantityPanelProps {
   name: string | undefined;
   unitType: string;
   cartQuantity: number;
@@ -44,6 +48,10 @@ interface ProductQuantityPanelProps {
   markedForRemoval?: boolean;
   price: number;
   adjustedPrice: number;
+  /** Pending price, shown next to the struck-through ordered price on the read-only row. */
+  newPrice?: number;
+  /** Checkout row: struck through beside the input when the price differs from it. */
+  orderedPrice?: number;
   variant: ProductPanelVariant;
   embedded?: boolean;
   decrementQuantity: () => void;
@@ -54,11 +62,13 @@ interface ProductQuantityPanelProps {
 }
 
 
-const ProductQuantityPanel = ({
+export const ProductQuantityPanel = ({
   name,
   unitType,
   cartQuantity,
   adjustedPrice,
+  newPrice,
+  orderedPrice,
   orderedQuantity,
   markedForRemoval = false,
   variant,
@@ -80,24 +90,20 @@ const ProductQuantityPanel = ({
   const quantityDiff = cartQuantity - orderedQuantity;
   const showPriceEdit = variant === 'checkout';
 
-  // Parse formatted price back to number
+  // Whole rupiah: "." is the id-ID thousands separator
   const parsePrice = (str: string): number => {
-    return parseFloat(str.replace(/[^\d.-]/g, '')) || 0;
+    return Number(str.replace(/\./g, '')) || 0;
   };
 
-  // Update display value when adjusted price changes
+  // Update display value when adjusted price changes (only when not editing)
   useEffect(() => {
     if (!isEditingPrice) {
       setPriceDisplayValue(formatPrice(adjustedPrice));
     }
   }, [adjustedPrice, isEditingPrice]);
 
-  useEffect(() => {
-    setPriceDisplayValue(formatPrice(adjustedPrice));
-  }, [cartQuantity, isEditingPrice, adjustedPrice]);
-
   const handlePriceChange = (value: string) => {
-    if (/^[\d,]*\.?\d*$/.test(value)) {
+    if (/^[\d.]*$/.test(value)) {
       setPriceDisplayValue(value);
       setAdjustedPrice(parsePrice(value));
     }
@@ -105,7 +111,7 @@ const ProductQuantityPanel = ({
 
   const handlePriceInputFocus = () => {
     setIsEditingPrice(true);
-    setPriceDisplayValue(adjustedPrice.toString());
+    setPriceDisplayValue(Math.round(adjustedPrice).toString());
   };
 
   // Compact shared row shell for narrow side panel and drawer.
@@ -203,9 +209,13 @@ const ProductQuantityPanel = ({
         <div className={rowActionsLayout}>
           {quantityNearPrice}
           {showPriceEdit ? (
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+              {orderedPrice !== undefined && orderedPrice !== adjustedPrice && !isRemovePending && (
+                <del className="whitespace-nowrap text-[10px] tabular-nums text-gray-500">{formatPrice(orderedPrice)}</del>
+              )}
               <input
-                className="h-6 w-16 rounded border border-gray-300 px-1 text-center text-[11px]"
+                data-testid="price-input"
+                className="h-6 w-28 rounded border border-gray-300 px-1.5 text-right text-[11px] tabular-nums"
                 type="text"
                 value={priceDisplayValue}
                 onFocus={handlePriceInputFocus}
@@ -214,7 +224,15 @@ const ProductQuantityPanel = ({
               />
             </div>
           ) : (
-            <span className="font-medium text-gray-700 whitespace-nowrap text-[10px]">{formatPrice(adjustedPrice)}</span>
+            <span className="font-medium text-gray-700 whitespace-nowrap text-[10px]">
+              {isReadOnly && newPrice !== undefined && newPrice !== adjustedPrice ? (
+                <>
+                  <del className="text-gray-500">{formatPrice(adjustedPrice)}</del> → {formatPrice(newPrice)}
+                </>
+              ) : (
+                formatPrice(adjustedPrice)
+              )}
+            </span>
           )}
           {!isReadOnly && (
             <button
@@ -262,10 +280,11 @@ interface ProductGroupItemProps {
 function ProductGroupItem({ product, orderedProducts, renderPanel }: ProductGroupItemProps) {
   const orderedLine = resolveOrderedLine(product, orderedProducts);
   const orderedQty = orderedLine?.quantity ?? 0;
+  const orderedEffectivePrice = orderedLine?.adjusted_price ?? orderedLine?.total_price;
   const cartQty = product.cartProduct?.quantity ?? 0;
   const hasPurchased = orderedQty > 0;
   const cart = product.cartProduct;
-  const hasPendingChange = hasCartPendingChange(cart, orderedQty);
+  const hasPendingChange = hasCartPendingChange(cart, orderedQty, orderedEffectivePrice);
   const isRemovePending = isMarkedForRemoval(cart, orderedQty);
   const quantityDiff = cartQty - orderedQty;
 
@@ -286,7 +305,7 @@ function ProductGroupItem({ product, orderedProducts, renderPanel }: ProductGrou
       >
         <div className="min-w-0 flex-1">{renderPanel(product, 'current', true)}</div>
         <div className="flex shrink-0 items-center gap-1">
-          {hasPendingChange && !expanded && (
+          {hasPendingChange && !expanded && (isRemovePending || quantityDiff !== 0) && (
             <span
               className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${isRemovePending
                 ? 'bg-rose-100 text-rose-700'
@@ -404,10 +423,9 @@ export const ProductAssignmentPanel = ({
   };
 
   const handleResultClick = (product: Product) => {
-    const updatedProducts = addProduct({ ...product, quantity: 1 });
+    saveCart(addProduct({ ...product, quantity: 1 }));
     setSearchTerm(product.name);
     setShowResults(false);
-    debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
   };
 
   useEffect(() => {
@@ -442,13 +460,13 @@ export const ProductAssignmentPanel = ({
       is_item: prod.is_item || false,
       is_treatment: prod.is_treatment || false,
       unit_type: prod.unit_type || '',
-      adjusted_price: prod.adjusted_price || 0,
+      adjusted_price: prod.adjusted_price ?? undefined,
       total_price: prod.total_price || 0,
     })).filter(p => p.id); // Remove any products without valid IDs
 
     // 6. Combine cart products with missing ordered products
     const combinedProducts = [
-      ..._cartProducts,
+      ...restoreOrderedPrices(_cartProducts, orderedProductsList),
       ...missingProducts
     ];
 
@@ -488,25 +506,24 @@ export const ProductAssignmentPanel = ({
     };
   }, [showResults]);
 
+  const findOrdered = (id: number) =>
+    orderedProducts.find((o) => Number(o.id_trx_institution_product) === Number(id));
+
+  const changeQuantity = (id: number, next: (current: number) => number): CheckoutProduct[] =>
+    withOrderedLine(cartProducts, orderedProducts, id).map((p) =>
+      p.id === id ? withQuantity(p, Math.max(0, next(p.quantity || 0)), findOrdered(id)) : p
+    );
+
+  const saveCart = (updatedProducts: CheckoutProduct[]) => {
+    updateSelectedProducts(updatedProducts);
+    debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
+  };
+
   const addProduct = (product: Product): CheckoutProduct[] => {
-    // Check if product already exists in the list
-    const existingProductIndex = cartProducts.findIndex(p => p.id === product.id);
-    if (existingProductIndex >= 0) {
-      // Product exists, update its quantity
-      const updatedProducts = [...cartProducts];
-      const existingProduct = updatedProducts[existingProductIndex];
-      updatedProducts[existingProductIndex] = {
-        ...existingProduct,
-        quantity: existingProduct.quantity > 0 ? (existingProduct.quantity || 1) + (product.quantity || 1) : 1,
-      };
-      updateSelectedProducts(updatedProducts);
-      return updatedProducts;
-    } else {
-      // Product doesn't exist, add it to the list
-      const updatedProducts = [...cartProducts, convertProductToCheckoutProduct(product)];
-      updateSelectedProducts(updatedProducts);
-      return updatedProducts;
-    }
+    const lines = withOrderedLine(cartProducts, orderedProducts, product.id);
+    return lines.some((p) => p.id === product.id)
+      ? changeQuantity(product.id, (quantity) => quantity + (product.quantity || 1))
+      : [...cartProducts, convertProductToCheckoutProduct(product)];
   };
 
   const productPanelList = useMemo(() => {
@@ -550,7 +567,8 @@ export const ProductAssignmentPanel = ({
     return productPanelList.filter((product) => {
       const orderedLine = resolveOrderedLine(product, orderedProducts);
       const orderedQty = orderedLine?.quantity ?? 0;
-      return orderedQty > 0 || hasCartPendingChange(product.cartProduct, orderedQty);
+      const orderedEffectivePrice = orderedLine?.adjusted_price ?? orderedLine?.total_price;
+      return orderedQty > 0 || hasCartPendingChange(product.cartProduct, orderedQty, orderedEffectivePrice);
     });
   }, [productPanelList, orderedProducts]);
 
@@ -559,7 +577,8 @@ export const ProductAssignmentPanel = ({
       productGroups.some((product) => {
         const orderedLine = resolveOrderedLine(product, orderedProducts);
         const orderedQty = orderedLine?.quantity ?? 0;
-        return hasCartPendingChange(product.cartProduct, orderedQty);
+        const orderedEffectivePrice = orderedLine?.adjusted_price ?? orderedLine?.total_price;
+        return hasCartPendingChange(product.cartProduct, orderedQty, orderedEffectivePrice);
       }),
     [productGroups, orderedProducts]
   );
@@ -569,105 +588,45 @@ export const ProductAssignmentPanel = ({
     [productGroups, orderedProducts]
   );
 
-  const applyCartLineUpdate = (
-    id: number,
-    quantity: number,
-    options?: { markForRemoval?: boolean }
-  ): CheckoutProduct[] =>
-    cartProducts.map((p) => {
-      if (p.id !== id) return p;
-      const markForRemoval = options?.markForRemoval ?? false;
-      return {
-        ...p,
-        quantity,
-        adjusted_price: quantity * p.price,
-        marked_for_removal: markForRemoval,
-      };
-    });
+  const incrementQuantity = (id: number) => saveCart(changeQuantity(id, (q) => q + 1));
 
-  const incrementQuantity = (id: number) => {
-    const updatedProducts = cartProducts.map(p => {
-      if (p.id === id) {
-        const newQuantity = (p.quantity || 0) + 1;
-        return {
-          ...p,
-          quantity: newQuantity,
-          adjusted_price: newQuantity * p.price,
-          marked_for_removal: false,
-        };
-      }
-      return p;
-    }
-    );
-    updateSelectedProducts(updatedProducts);
-    debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
+  const decrementQuantity = (id: number) => saveCart(changeQuantity(id, (q) => q - 1));
 
-  };
-
-  const decrementQuantity = (id: number) => {
-    const ordered = orderedProducts.find(
-      (o) => Number(o.id_trx_institution_product) === Number(id)
-    );
-    const updatedProducts = cartProducts.map((p) => {
-      if (p.id !== id || !p.quantity) return p;
-      const newQuantity = Math.max(0, p.quantity - 1);
-      const markForRemoval = Boolean(ordered && newQuantity === 0);
-      return {
-        ...p,
-        quantity: newQuantity,
-        adjusted_price: newQuantity * p.price,
-        marked_for_removal: markForRemoval,
-      };
-    });
-    updateSelectedProducts(updatedProducts);
-    debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
-  };
+  const setQuantity = (id: number, quantity: number) => saveCart(changeQuantity(id, () => quantity));
 
   const setAdjustedPrice = (productID: number, adjustedPrice: number) => {
-    const updatedProducts = cartProducts.map(p =>
-      p.id === productID ? { ...p, adjusted_price: adjustedPrice } : p
-    );
-    updateSelectedProducts(updatedProducts);
-  }
+    const lines = withOrderedLine(cartProducts, orderedProducts, productID);
+    if (!lines.some((p) => p.id === productID)) return;
 
-  const setQuantity = (id: number, quantity: number) => {
-    const ordered = orderedProducts.find(
-      (o) => Number(o.id_trx_institution_product) === Number(id)
+    saveCart(
+      lines.map((p) =>
+        p.id === productID ? { ...p, adjusted_price: adjustedPrice, edited: true } : p
+      )
     );
-    const safeQty = Math.max(0, quantity);
-    const markForRemoval = Boolean(ordered && safeQty === 0);
-    const updatedProducts = applyCartLineUpdate(id, safeQty, { markForRemoval });
-
-    updateSelectedProducts(updatedProducts);
-    debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
   };
 
   const deleteProduct = (id: number) => {
-    const ordered = orderedProducts.find(
-      (o) => Number(o.id_trx_institution_product) === Number(id)
-    );
-    const existing = cartProducts.find((p) => p.id === id);
-
+    const ordered = findOrdered(id);
     if (!ordered) {
-      const updatedProducts = cartProducts.filter((p) => p.id !== id);
-      updateSelectedProducts(updatedProducts);
-      debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
+      saveCart(cartProducts.filter((p) => p.id !== id));
       return;
     }
-
-    // Toggle off: restore purchased quantity.
-    if (existing?.marked_for_removal) {
-      const updatedProducts = applyCartLineUpdate(id, ordered.quantity, { markForRemoval: false });
-      updateSelectedProducts(updatedProducts);
-      debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
-      return;
-    }
-
-    const updatedProducts = applyCartLineUpdate(id, 0, { markForRemoval: true });
-    updateSelectedProducts(updatedProducts);
-    debouncedUpdateCart(patientVisit, updatedProducts, orderedProducts);
+    // Removing an ordered line marks it; removing it again brings it back at list price.
+    const isMarked = cartProducts.find((p) => p.id === id)?.marked_for_removal;
+    saveCart(changeQuantity(id, () => (isMarked ? ordered.quantity : 0)));
   };
 
+  const makeOrder = async () => {
+    setSearchResults([]);
+    cartDrawer.closeDrawer();
+    try {
+      // The visit is refetched after ordering, so its cart must hold the latest edits first.
+      await debouncedUpdateCart.flush();
+    } catch (error) {
+      console.error('Error saving cart before order:', error);
+    }
+    onAssignProduct(orderPayload, patientVisit.id);
+  };
 
   const renderProductPanel = (
     product: ProductPanelProps,
@@ -699,6 +658,7 @@ export const ProductAssignmentPanel = ({
         markedForRemoval={isMarkedForRemoval(product.cartProduct, orderedQty)}
         price={price}
         adjustedPrice={variant === 'current' ? orderedValue : cartValue}
+        newPrice={cartQty > 0 ? cartValue : undefined}
         setAdjustedPrice={(adjustedPrice: number) => {
           setAdjustedPrice(product.product_id, adjustedPrice);
         }}
@@ -749,7 +709,7 @@ export const ProductAssignmentPanel = ({
               </ul>
             )}
           </div>
-          {hasPendingChanges && (
+          {(hasPendingChanges || orderedProducts.some(o => o.quantity > 0)) && (
             <div className="mt-2">
               <button
                 type="button"
@@ -794,21 +754,13 @@ export const ProductAssignmentPanel = ({
           products={cartProducts}
           visitID={patientVisit.id}
           onClose={cartDrawer.closeDrawer}
-          subTotal={cartProducts.reduce(
-            (acc, p) => acc + (p.quantity > 0 ? p.adjusted_price || p.total_price : 0),
-            0
-          )}
           setQuantity={setQuantity}
           decrementQuantity={decrementQuantity}
           incrementQuantity={incrementQuantity}
           setAdjustedPrice={setAdjustedPrice}
           updateSelectedProducts={updateSelectedProducts}
           orderedProducts={orderedProducts}
-          onMakeOrder={() => {
-            onAssignProduct(orderPayload, patientVisit.id);
-            setSearchResults([]);
-            cartDrawer.closeDrawer();
-          }}
+          onMakeOrder={makeOrder}
           deleteProduct={deleteProduct}
         />
       </Drawer>
@@ -819,7 +771,6 @@ export const ProductAssignmentPanel = ({
 const ProductOrderConfirmation = ({
   products,
   orderedProducts = [],
-  subTotal,
   onMakeOrder,
   incrementQuantity,
   decrementQuantity,
@@ -827,8 +778,13 @@ const ProductOrderConfirmation = ({
   setAdjustedPrice,
   deleteProduct,
 }: ProductOrderConfirmationProps) => {
-  const checkoutProducts = products.filter(
-    (p) => p.quantity > 0 || (Boolean(p.marked_for_removal) && p.quantity === 0)
+  // Includes existing orders even when product_cart is empty/stale
+  const checkoutProducts = checkoutDrawerLines(products, orderedProducts);
+
+  // Compute subtotal from the hydrated list so displayed rows and subtotal agree
+  const subTotal = checkoutProducts.reduce(
+    (acc, p) => acc + (p.quantity > 0 ? (p.adjusted_price ?? p.total_price) : 0),
+    0
   );
 
   return (
@@ -842,10 +798,10 @@ const ProductOrderConfirmation = ({
           ) : (
             <ul className="space-y-1.5">
               {checkoutProducts.map((product) => {
-                const orderedQty =
-                  orderedProducts.find(
-                    (o) => Number(o.id_trx_institution_product) === Number(product.id)
-                  )?.quantity ?? 0;
+                const ordered = orderedProducts.find(
+                  (o) => Number(o.id_trx_institution_product) === Number(product.id)
+                );
+                const orderedQty = ordered?.quantity ?? 0;
                 return (
                   <li key={product.id}>
                     <ProductQuantityPanel
@@ -856,7 +812,8 @@ const ProductOrderConfirmation = ({
                       orderedQuantity={orderedQty}
                       markedForRemoval={isMarkedForRemoval(product, orderedQty)}
                       price={product.price}
-                      adjustedPrice={product.adjusted_price ?? product.price * product.quantity}
+                      adjustedPrice={product.adjusted_price ?? product.total_price}
+                      orderedPrice={orderedQty > 0 ? ordered?.adjusted_price ?? ordered?.total_price : undefined}
                       setAdjustedPrice={(adjustedPrice: number) => {
                         setAdjustedPrice(product.id, adjustedPrice);
                       }}

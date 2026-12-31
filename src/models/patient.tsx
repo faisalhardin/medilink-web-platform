@@ -2,7 +2,7 @@ import { AnamnesaData } from "./anamnesa";
 import { CommonQueryParams } from "./common";
 import { DiagnosisEntry } from "./diagnosis";
 import { JourneyPoint } from "./journey";
-import { CheckoutProduct, Product } from "./product";
+import { CheckoutProduct } from "./product";
 import { ProcedureEntry } from "./procedure";
 
 
@@ -66,7 +66,7 @@ export interface GetPatientVisitDetailedResponse {
   patient_journeypoints: PatientVisitDetail[];
   patient: Patient;
   journey_point: JourneyPoint;
-  product_cart: Product[];
+  product_cart: CheckoutProduct[];
   /** Ordered line items when API returns checkout snapshot; prefer over `product_cart` when present. */
   products?: CheckoutProduct[] | null;
   anamnesa?: AnamnesaData | null;
@@ -95,7 +95,7 @@ export interface PatientVisit {
   service_point?: { id?: number; name?: string };
   column_update_time: number;
   patient: Patient;
-  product_cart: Product[];
+  product_cart: CheckoutProduct[];
 }
 
 export interface PatientVisitDetailed extends PatientVisit {
