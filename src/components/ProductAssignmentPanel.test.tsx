@@ -205,27 +205,30 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     typePrice('2000');
     await checkout();
     expect(onAssign.mock.lastCall![0]).toEqual([expect.objectContaining({ adjusted_price: 2000 })]);
-    expect(onAssign.mock.lastCall![0][0]).not.toHaveProperty('price_edited');
+    expect(onAssign.mock.lastCall![0][0]).not.toHaveProperty('edited');
   });
 
-  it('restores the custom price when the quantity returns to the ordered one', async () => {
+  it('reprices at list price when the quantity returns to the ordered one', async () => {
     open([custom]);
     click(0, '+');
     expect(priceInput().value).toContain('3.000');
     click(0, '−');
     expect(quantity(0)).toBe('2');
-    expect(priceInput().value).toContain('1.500');
-    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, adjusted_price: 1500 })]);
+    expect(priceInput().value).toContain('2.000');
+    expect(rows()[0].querySelector('del')!.textContent).toContain('1.500');
+    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, adjusted_price: 2000 })]);
   });
 
-  it('restores the custom price when a removal is undone', () => {
+  it('reprices at list price when a removal is undone', async () => {
     open([custom]);
     const remove = () => act(() => Array.from(rows()[0].querySelectorAll('button')).pop()!.click());
     remove();
     expect(quantity(0)).toBe('0');
     remove();
     expect(quantity(0)).toBe('2');
-    expect(priceInput().value).toContain('1.500');
+    expect(priceInput().value).toContain('2.000');
+    expect(rows()[0].querySelector('del')!.textContent).toContain('1.500');
+    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, adjusted_price: 2000 })]);
   });
 
   it('reprices an ordered product added again from search', async () => {

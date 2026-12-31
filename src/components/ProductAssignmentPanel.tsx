@@ -50,6 +50,8 @@ export interface ProductQuantityPanelProps {
   adjustedPrice: number;
   /** Pending price, shown next to the struck-through ordered price on the read-only row. */
   newPrice?: number;
+  /** Checkout row: struck through beside the input when the price differs from it. */
+  orderedPrice?: number;
   variant: ProductPanelVariant;
   embedded?: boolean;
   decrementQuantity: () => void;
@@ -66,6 +68,7 @@ export const ProductQuantityPanel = ({
   cartQuantity,
   adjustedPrice,
   newPrice,
+  orderedPrice,
   orderedQuantity,
   markedForRemoval = false,
   variant,
@@ -207,6 +210,9 @@ export const ProductQuantityPanel = ({
           {quantityNearPrice}
           {showPriceEdit ? (
             <div className="flex items-center gap-1">
+              {orderedPrice !== undefined && orderedPrice !== adjustedPrice && !isRemovePending && (
+                <del className="whitespace-nowrap text-[10px] text-gray-400">{formatPrice(orderedPrice)}</del>
+              )}
               <input
                 data-testid="price-input"
                 className="h-6 w-16 rounded border border-gray-300 px-1 text-center text-[11px]"
@@ -594,7 +600,7 @@ export const ProductAssignmentPanel = ({
 
     saveCart(
       lines.map((p) =>
-        p.id === productID ? { ...p, adjusted_price: adjustedPrice, price_edited: true } : p
+        p.id === productID ? { ...p, adjusted_price: adjustedPrice, edited: true } : p
       )
     );
   };
@@ -605,7 +611,7 @@ export const ProductAssignmentPanel = ({
       saveCart(cartProducts.filter((p) => p.id !== id));
       return;
     }
-    // Removing an ordered line marks it; removing it again restores the ordered line.
+    // Removing an ordered line marks it; removing it again brings it back at list price.
     const isMarked = cartProducts.find((p) => p.id === id)?.marked_for_removal;
     saveCart(changeQuantity(id, () => (isMarked ? ordered.quantity : 0)));
   };
@@ -792,10 +798,10 @@ const ProductOrderConfirmation = ({
           ) : (
             <ul className="space-y-1.5">
               {checkoutProducts.map((product) => {
-                const orderedQty =
-                  orderedProducts.find(
-                    (o) => Number(o.id_trx_institution_product) === Number(product.id)
-                  )?.quantity ?? 0;
+                const ordered = orderedProducts.find(
+                  (o) => Number(o.id_trx_institution_product) === Number(product.id)
+                );
+                const orderedQty = ordered?.quantity ?? 0;
                 return (
                   <li key={product.id}>
                     <ProductQuantityPanel
@@ -807,6 +813,7 @@ const ProductOrderConfirmation = ({
                       markedForRemoval={isMarkedForRemoval(product, orderedQty)}
                       price={product.price}
                       adjustedPrice={product.adjusted_price ?? product.total_price}
+                      orderedPrice={orderedQty > 0 ? ordered?.adjusted_price ?? ordered?.total_price : undefined}
                       setAdjustedPrice={(adjustedPrice: number) => {
                         setAdjustedPrice(product.id, adjustedPrice);
                       }}

@@ -52,8 +52,8 @@ export interface CheckoutProduct {
   is_item?: boolean;
   is_treatment?: boolean;
   marked_for_removal?: boolean;
-  /** Client-only: the user typed this price, so it is not a derived price * quantity. */
-  price_edited?: boolean;
+  /** Client-only: the user changed this line's price or quantity since the visit loaded. */
+  edited?: boolean;
 }
 
 export interface TrxVisitProduct {
@@ -134,7 +134,7 @@ export function hasCartPendingChange(
 
 /** Strip client-only cart fields before API payloads. */
 export function stripClientCartFields(product: CheckoutProduct): CheckoutProduct {
-  const { marked_for_removal: _removed, price_edited: _edited, ...rest } = product;
+  const { marked_for_removal: _removed, edited: _edited, ...rest } = product;
   return rest;
 }
 
@@ -177,15 +177,12 @@ export function withOrderedLine(
     : [...cartProducts, line];
 }
 
-/** Set a line's quantity at list price; returning to the ordered quantity restores the ordered price. */
+/** Any quantity change reprices the line at list price, dropping a custom price. */
 export function withQuantity(
   line: CheckoutProduct,
   quantity: number,
   ordered?: TrxVisitProduct
 ): CheckoutProduct {
-  if (ordered && quantity > 0 && quantity === ordered.quantity) {
-    return trxVisitProductToCheckoutLine(ordered);
-  }
   const listTotal = quantity * line.price;
   return {
     ...line,
@@ -193,20 +190,20 @@ export function withQuantity(
     total_price: listTotal,
     adjusted_price: listTotal,
     marked_for_removal: Boolean(ordered && ordered.quantity > 0 && quantity === 0),
-    price_edited: false,
+    edited: true,
   };
 }
 
 /**
  * Older carts stored price * quantity even when the order had a custom price. At the ordered
- * quantity, such a price is a stale default unless the user typed it, so the ordered price wins.
+ * quantity, such a price is a stale default unless the user edited the line, so the ordered price wins.
  */
 export function restoreOrderedPrices(
   cartProducts: CheckoutProduct[],
   orderedProducts: TrxVisitProduct[]
 ): CheckoutProduct[] {
   return cartProducts.map((line) => {
-    if (line.price_edited || line.marked_for_removal || line.quantity <= 0) return line;
+    if (line.edited || line.marked_for_removal || line.quantity <= 0) return line;
     const ordered = orderedProducts.find(
       (o) => Number(o.id_trx_institution_product) === Number(line.id)
     );
