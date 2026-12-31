@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatientVisit } from '@models/patient';
 import type { CheckoutProduct, TrxVisitProduct } from '@models/product';
 import { UpdatePatientVisit } from '@requests/patient';
+import { ListProducts } from '@requests/products';
 import { savedCartToCheckoutLines } from '@utils/common';
 import { ProductAssignmentPanel } from './ProductAssignmentPanel';
 
@@ -38,7 +39,7 @@ const ordered = (id: number, quantity: number): TrxVisitProduct => ({
 
 // Same guard as PatientVisitDetail: the panel re-syncs on every new cart array.
 const signature = (lines: CheckoutProduct[]) =>
-  JSON.stringify(lines.map((l) => [l.id, l.quantity, l.adjusted_price]));
+  JSON.stringify(lines.map((l) => [l.id, l.quantity, l.adjusted_price, Boolean(l.marked_for_removal)]));
 
 function Harness({
   orderedProducts,
@@ -145,7 +146,7 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     );
   });
 
-  it('keeps a saved custom price on load and at checkout', () => {
+  it('keeps a saved custom price on load and at checkout', async () => {
     const onAssign = vi.fn();
     const line = { ...ordered(1, 2), total_price: 2000, adjusted_price: 4000 };
     const saved = { id: 1, name: 'Item 1', unit_type: 'pcs', price: 1000, quantity: 2, total_price: 2000, adjusted_price: 4000 };
@@ -158,11 +159,7 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     expect(container.querySelector('del')).toBeNull();
 
     act(() => orderButton()!.click());
-    act(() =>
-      Array.from(container.querySelectorAll('button'))
-        .find((b) => b.textContent === 'product.checkout')!
-        .click()
-    );
+    await checkout();
     expect(onAssign.mock.lastCall![0]).toEqual([expect.objectContaining({ id: 1, adjusted_price: 4000 })]);
   });
 
@@ -172,5 +169,99 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
 
     expect(container.querySelector('del')!.textContent).toContain('3.000');
     expect(container.querySelector('li')!.textContent).toContain('2.500');
+  });
+
+  const custom = { ...ordered(1, 2), adjusted_price: 1500 };
+  const cartLine = (adjusted_price: number, quantity = 2): CheckoutProduct => ({
+    id: 1, name: 'Item 1', unit_type: 'pcs', price: 1000, quantity, total_price: quantity * 1000, adjusted_price,
+  });
+  const priceInput = (row = 0) =>
+    rows()[row].querySelector('[data-testid="price-input"]') as HTMLInputElement;
+  const typePrice = (value: string) => {
+    act(() => priceInput().focus());
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(priceInput(), value);
+      priceInput().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const checkout = () =>
+    act(async () => {
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent === 'product.checkout')!
+        .click();
+    });
+
+  it('ignores a stale list price saved in the cart of a custom-priced order', () => {
+    act(() => root.render(<Harness orderedProducts={[custom]} savedCart={[cartLine(2000)]} />));
+    expect(container.querySelector('del')).toBeNull();
+    act(() => orderButton()!.click());
+    expect(priceInput().value).toContain('1.500');
+  });
+
+  it('still lets the user type the list price over a custom price', async () => {
+    const onAssign = vi.fn();
+    act(() => root.render(<Harness orderedProducts={[custom]} onAssign={onAssign} />));
+    act(() => orderButton()!.click());
+    typePrice('2000');
+    await checkout();
+    expect(onAssign.mock.lastCall![0]).toEqual([expect.objectContaining({ adjusted_price: 2000 })]);
+    expect(onAssign.mock.lastCall![0][0]).not.toHaveProperty('price_edited');
+  });
+
+  it('restores the custom price when the quantity returns to the ordered one', async () => {
+    open([custom]);
+    click(0, '+');
+    expect(priceInput().value).toContain('3.000');
+    click(0, '−');
+    expect(quantity(0)).toBe('2');
+    expect(priceInput().value).toContain('1.500');
+    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, adjusted_price: 1500 })]);
+  });
+
+  it('restores the custom price when a removal is undone', () => {
+    open([custom]);
+    const remove = () => act(() => Array.from(rows()[0].querySelectorAll('button')).pop()!.click());
+    remove();
+    expect(quantity(0)).toBe('0');
+    remove();
+    expect(quantity(0)).toBe('2');
+    expect(priceInput().value).toContain('1.500');
+  });
+
+  it('reprices an ordered product added again from search', async () => {
+    vi.mocked(ListProducts).mockResolvedValue([
+      { id: 1, name: 'Item 1', price: 1000, quantity: 9, unit_type: 'pcs' },
+    ] as never);
+    act(() => root.render(<Harness orderedProducts={[ordered(1, 3)]} />));
+    const search = container.querySelector('input[type="text"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'item');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => (container.querySelector('ul li') as HTMLElement).click());
+    expect(await savedCart()).toEqual([
+      expect.objectContaining({ id: 1, quantity: 4, total_price: 4000, adjusted_price: 4000 }),
+    ]);
+  });
+
+  it('waits for the pending cart save before ordering', async () => {
+    let finishSave!: () => void;
+    vi.mocked(UpdatePatientVisit).mockImplementationOnce(
+      () => new Promise((resolve) => { finishSave = () => resolve(undefined as never); })
+    );
+    const onAssign = vi.fn();
+    act(() => root.render(<Harness orderedProducts={[custom]} onAssign={onAssign} />));
+    act(() => orderButton()!.click());
+    typePrice('1700');
+    await checkout();
+    expect(UpdatePatientVisit).toHaveBeenCalledTimes(1);
+    expect(onAssign).not.toHaveBeenCalled();
+    await act(async () => finishSave());
+    expect(onAssign).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the discounted total on the drawer row', () => {
+    open([{ ...ordered(1, 2), total_price: 1800 }]);
+    expect(priceInput().value).toContain('1.800');
   });
 });

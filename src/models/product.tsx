@@ -52,6 +52,8 @@ export interface CheckoutProduct {
   is_item?: boolean;
   is_treatment?: boolean;
   marked_for_removal?: boolean;
+  /** Client-only: the user typed this price, so it is not a derived price * quantity. */
+  price_edited?: boolean;
 }
 
 export interface TrxVisitProduct {
@@ -132,7 +134,7 @@ export function hasCartPendingChange(
 
 /** Strip client-only cart fields before API payloads. */
 export function stripClientCartFields(product: CheckoutProduct): CheckoutProduct {
-  const { marked_for_removal: _removed, ...rest } = product;
+  const { marked_for_removal: _removed, price_edited: _edited, ...rest } = product;
   return rest;
 }
 
@@ -173,6 +175,49 @@ export function withOrderedLine(
   return existing
     ? cartProducts.map((p) => (p === existing ? line : p))
     : [...cartProducts, line];
+}
+
+/** Set a line's quantity at list price; returning to the ordered quantity restores the ordered price. */
+export function withQuantity(
+  line: CheckoutProduct,
+  quantity: number,
+  ordered?: TrxVisitProduct
+): CheckoutProduct {
+  if (ordered && quantity > 0 && quantity === ordered.quantity) {
+    return trxVisitProductToCheckoutLine(ordered);
+  }
+  const listTotal = quantity * line.price;
+  return {
+    ...line,
+    quantity,
+    total_price: listTotal,
+    adjusted_price: listTotal,
+    marked_for_removal: Boolean(ordered && ordered.quantity > 0 && quantity === 0),
+    price_edited: false,
+  };
+}
+
+/**
+ * Older carts stored price * quantity even when the order had a custom price. At the ordered
+ * quantity, such a price is a stale default unless the user typed it, so the ordered price wins.
+ */
+export function restoreOrderedPrices(
+  cartProducts: CheckoutProduct[],
+  orderedProducts: TrxVisitProduct[]
+): CheckoutProduct[] {
+  return cartProducts.map((line) => {
+    if (line.price_edited || line.marked_for_removal || line.quantity <= 0) return line;
+    const ordered = orderedProducts.find(
+      (o) => Number(o.id_trx_institution_product) === Number(line.id)
+    );
+    if (!ordered || ordered.quantity !== line.quantity) return line;
+
+    const cartPrice = line.adjusted_price ?? line.total_price;
+    const orderedPrice = ordered.adjusted_price ?? ordered.total_price;
+    return cartPrice !== orderedPrice && cartPrice === line.price * line.quantity
+      ? trxVisitProductToCheckoutLine(ordered)
+      : line;
+  });
 }
 
 /** Checkout drawer rows, in cart order so a row does not move when it is first edited. */

@@ -121,6 +121,7 @@ export const PatientVisitComponent = ({ initialVisit, isModal = false }: Patient
                     const prevProduct = prevMap.get(newProduct.id);
                     return !prevProduct || // New product
                         prevProduct.quantity !== newProduct.quantity ||
+                        Boolean(prevProduct.marked_for_removal) !== Boolean(newProduct.marked_for_removal) ||
                         prevProduct.adjusted_price !== newProduct.adjusted_price;
                 }) ||
                 prev.some(prevProduct => !newMap.has(prevProduct.id)); // Removed product
