@@ -209,13 +209,13 @@ export const ProductQuantityPanel = ({
         <div className={rowActionsLayout}>
           {quantityNearPrice}
           {showPriceEdit ? (
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
               {orderedPrice !== undefined && orderedPrice !== adjustedPrice && !isRemovePending && (
-                <del className="whitespace-nowrap text-[10px] text-gray-400">{formatPrice(orderedPrice)}</del>
+                <del className="whitespace-nowrap text-[10px] tabular-nums text-gray-500">{formatPrice(orderedPrice)}</del>
               )}
               <input
                 data-testid="price-input"
-                className="h-6 w-16 rounded border border-gray-300 px-1 text-center text-[11px]"
+                className="h-6 w-28 rounded border border-gray-300 px-1.5 text-right text-[11px] tabular-nums"
                 type="text"
                 value={priceDisplayValue}
                 onFocus={handlePriceInputFocus}
@@ -227,7 +227,7 @@ export const ProductQuantityPanel = ({
             <span className="font-medium text-gray-700 whitespace-nowrap text-[10px]">
               {isReadOnly && newPrice !== undefined && newPrice !== adjustedPrice ? (
                 <>
-                  <del className="text-gray-400">{formatPrice(adjustedPrice)}</del> → {formatPrice(newPrice)}
+                  <del className="text-gray-500">{formatPrice(adjustedPrice)}</del> → {formatPrice(newPrice)}
                 </>
               ) : (
                 formatPrice(adjustedPrice)
