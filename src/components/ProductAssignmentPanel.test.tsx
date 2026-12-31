@@ -216,7 +216,7 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     expect(quantity(0)).toBe('2');
     expect(priceInput().value).toContain('2.000');
     expect(rows()[0].querySelector('del')!.textContent).toContain('1.500');
-    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, adjusted_price: 2000 })]);
+    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, total_price: 2000, adjusted_price: undefined })]);
   });
 
   it('reprices at list price when a removal is undone', async () => {
@@ -228,7 +228,7 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     expect(quantity(0)).toBe('2');
     expect(priceInput().value).toContain('2.000');
     expect(rows()[0].querySelector('del')!.textContent).toContain('1.500');
-    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, adjusted_price: 2000 })]);
+    expect(await savedCart()).toEqual([expect.objectContaining({ quantity: 2, total_price: 2000, adjusted_price: undefined })]);
   });
 
   it('reprices an ordered product added again from search', async () => {
@@ -243,7 +243,7 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     });
     act(() => (container.querySelector('ul li') as HTMLElement).click());
     expect(await savedCart()).toEqual([
-      expect.objectContaining({ id: 1, quantity: 4, total_price: 4000, adjusted_price: 4000 }),
+      expect.objectContaining({ id: 1, quantity: 4, total_price: 4000, adjusted_price: undefined }),
     ]);
   });
 
@@ -261,6 +261,48 @@ describe('ProductAssignmentPanel already-ordered lines', () => {
     expect(onAssign).not.toHaveBeenCalled();
     await act(async () => finishSave());
     expect(onAssign).toHaveBeenCalledTimes(1);
+  });
+
+  // product_cart as the API returns it: unknown fields dropped, an unset price as null.
+  const reload = async (lines: TrxVisitProduct[]) => {
+    const stored = (await savedCart()).map(
+      ({ id, name, unit_type, price, quantity, total_price, discount_rate, discount_price, adjusted_price }) => ({
+        id, name, unit_type, price, quantity, total_price, discount_rate, discount_price,
+        adjusted_price: adjusted_price ?? null,
+      })
+    ) as unknown as CheckoutProduct[];
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(<Harness orderedProducts={lines} savedCart={stored} />));
+    act(() => orderButton()!.click());
+  };
+
+  it('keeps the list price after a reload when the quantity went up and back down', async () => {
+    open([custom]);
+    click(0, '+');
+    click(0, '−');
+    await reload([custom]);
+    expect(priceInput().value).toContain('2.000');
+    expect(rows()[0].querySelector('del')!.textContent).toContain('1.500');
+  });
+
+  it('keeps a typed price after a reload', async () => {
+    open([custom]);
+    typePrice('1700');
+    await reload([custom]);
+    expect(priceInput().value).toContain('1.700');
+  });
+
+  it('keeps the discount when a quantity change reprices the line', async () => {
+    const discounted = { ...ordered(1, 2), discount_rate: 0.1, total_price: 1800 };
+    open([discounted]);
+    click(0, '+');
+    expect(priceInput().value).toContain('2.700');
+    click(0, '−');
+    // same quantity and price as ordered, so nothing is pending
+    expect(rows()[0].querySelector('del')).toBeNull();
+    await reload([discounted]);
+    expect(priceInput().value).toContain('1.800');
   });
 
   it('shows the discounted total on the drawer row', () => {

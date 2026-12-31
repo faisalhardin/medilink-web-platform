@@ -134,8 +134,22 @@ export function hasCartPendingChange(
 
 /** Strip client-only cart fields before API payloads. */
 export function stripClientCartFields(product: CheckoutProduct): CheckoutProduct {
-  const { marked_for_removal: _removed, edited: _edited, ...rest } = product;
+  const rest = { ...product };
+  delete rest.marked_for_removal;
+  delete rest.edited;
   return rest;
+}
+
+/** Line total before any custom price; mirrors the backend's discount rule. */
+export function lineTotal(
+  line: Pick<CheckoutProduct, 'price' | 'discount_rate' | 'discount_price'>,
+  quantity: number
+): number {
+  const gross = quantity * line.price;
+  if (quantity <= 0) return 0;
+  if (line.discount_price) return gross - line.discount_price;
+  if (line.discount_rate) return gross * (1 - line.discount_rate);
+  return gross;
 }
 
 /** Snapshot ordered line as checkout shape (for PATCH carry-over). */
@@ -177,26 +191,29 @@ export function withOrderedLine(
     : [...cartProducts, line];
 }
 
-/** Any quantity change reprices the line at list price, dropping a custom price. */
+/**
+ * Any quantity change reprices the line at list price, dropping a custom price.
+ * `adjusted_price` stays unset so the backend computes the total, discounts included.
+ */
 export function withQuantity(
   line: CheckoutProduct,
   quantity: number,
   ordered?: TrxVisitProduct
 ): CheckoutProduct {
-  const listTotal = quantity * line.price;
   return {
     ...line,
     quantity,
-    total_price: listTotal,
-    adjusted_price: listTotal,
+    total_price: lineTotal(line, quantity),
+    adjusted_price: undefined,
     marked_for_removal: Boolean(ordered && ordered.quantity > 0 && quantity === 0),
     edited: true,
   };
 }
 
 /**
- * Older carts stored price * quantity even when the order had a custom price. At the ordered
- * quantity, such a price is a stale default unless the user edited the line, so the ordered price wins.
+ * Older carts stored price * quantity as `adjusted_price` even when the order had a custom price.
+ * At the ordered quantity, such a price is a stale default unless the user edited the line, so the
+ * ordered price wins. Lines with no `adjusted_price` carry no custom price and are left alone.
  */
 export function restoreOrderedPrices(
   cartProducts: CheckoutProduct[],
@@ -204,12 +221,13 @@ export function restoreOrderedPrices(
 ): CheckoutProduct[] {
   return cartProducts.map((line) => {
     if (line.edited || line.marked_for_removal || line.quantity <= 0) return line;
+    if (line.adjusted_price == null) return line;
     const ordered = orderedProducts.find(
       (o) => Number(o.id_trx_institution_product) === Number(line.id)
     );
     if (!ordered || ordered.quantity !== line.quantity) return line;
 
-    const cartPrice = line.adjusted_price ?? line.total_price;
+    const cartPrice = line.adjusted_price;
     const orderedPrice = ordered.adjusted_price ?? ordered.total_price;
     return cartPrice !== orderedPrice && cartPrice === line.price * line.quantity
       ? trxVisitProductToCheckoutLine(ordered)
@@ -306,8 +324,8 @@ export function panelToOrderLine(
     unit_type: unitType,
     price,
     quantity: cart.quantity,
-    adjusted_price: cart.adjusted_price ?? cart.quantity * price,
-    total_price: cart.total_price ?? cart.quantity * price,
+    adjusted_price: cart.adjusted_price ?? undefined,
+    total_price: cart.total_price ?? lineTotal({ ...cart, price }, cart.quantity),
   });
 }
 

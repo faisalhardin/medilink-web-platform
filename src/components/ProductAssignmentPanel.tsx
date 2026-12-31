@@ -460,7 +460,7 @@ export const ProductAssignmentPanel = ({
       is_item: prod.is_item || false,
       is_treatment: prod.is_treatment || false,
       unit_type: prod.unit_type || '',
-      adjusted_price: prod.adjusted_price || 0,
+      adjusted_price: prod.adjusted_price ?? undefined,
       total_price: prod.total_price || 0,
     })).filter(p => p.id); // Remove any products without valid IDs
 
