@@ -28,6 +28,7 @@
 
 ## Env (Vite)
 Required local: `VITE_GOOGLE_CLIENT_ID`, `VITE_MEDILINK_API_BASE_URL` (`.env` / `.env.local`).
+`npm run build` and `npm run dev` warn (never fail) when a required value is missing or empty; the list lives in `src/config/requiredEnv.ts`.
 Build-time define also pins `VITE_APP_DOMAIN`, `VITE_APP_WWW_DOMAIN`, `VITE_APP_FIREBASE_URL`.
 
 ## Test / lint
